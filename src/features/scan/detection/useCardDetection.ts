@@ -226,7 +226,7 @@ const STABILITY_CEILING_MIN = 6;
  * Per-frame card detection pipeline (vision-camera v5 / new arch).
  *
  * Frame disposal is mandatory in v5; the outer `finally` always calls
- * `frame.dispose()` and releases every OpenCV object the frame created.
+ * `frame.dispose()`, then releases every OpenCV object the frame created.
  */
 export function useCardDetection(params: CardDetectionParams): CardDetectionState {
   const quad = useSyncedValue<Quad | null>(null);
@@ -829,8 +829,8 @@ function createFrameProcessor({
         });
       }
     } finally {
-      for (const object of owned) object.release();
       frame.dispose();
+      for (const object of owned) object.release();
     }
   };
 }
