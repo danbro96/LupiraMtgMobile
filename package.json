@@ -55,7 +55,7 @@
     "expo-web-browser": "~58.1.0",
     "react": "19.3.0",
     "react-native": "0.88.1",
-    "react-native-fast-opencv": "0.4.8",
+    "react-native-fast-opencv": "1.0.1",
     "react-native-nitro-image": "0.15.2",
     "react-native-nitro-modules": "0.37.2",
     "react-native-paper": "5.15.5",

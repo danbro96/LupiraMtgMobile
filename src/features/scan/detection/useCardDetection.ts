@@ -10,18 +10,22 @@ import {
   BorderTypes,
   ContourApproximationModes,
   DataTypes,
-  DecompTypes,
   InterpolationFlags,
+  Mat,
+  MatVector,
   MorphShapes,
   MorphTypes,
-  ObjectType,
   OpenCV,
+  Rect,
   RetrievalModes,
+  Scalar,
+  Size,
 } from 'react-native-fast-opencv';
 import {
   SCAN_COOLDOWN_CENTROID_FRACTION,
   SCAN_HYSTERESIS_BAND,
 } from '../../../store/scan-settings-store';
+import { perspectiveTransform } from './perspectiveTransform';
 import { useSyncedValue } from './useSyncedValue';
 
 /**
@@ -30,7 +34,7 @@ import { useSyncedValue } from './useSyncedValue';
  */
 const MTG_OUTPUT_WIDTH = 1200;
 const MTG_OUTPUT_HEIGHT = 1680;
-/** JPEG quality used by `saveMatToFile` inside the worklet (0..1 → 0..100). */
+/** JPEG quality used by `saveToFile` inside the worklet (0..1 → 0..100). */
 const MTG_OUTPUT_JPEG_QUALITY = 0.92;
 /** Static string, so it can be captured into the worklet closure. */
 const CACHE_DIR_PREFIX = (FileSystem.cacheDirectory ?? '').replace(/\/$/, '');
@@ -222,7 +226,7 @@ const STABILITY_CEILING_MIN = 6;
  * Per-frame card detection pipeline (vision-camera v5 / new arch).
  *
  * Frame disposal is mandatory in v5; the outer `finally` always calls
- * `frame.dispose()`. The OpenCV inner finally always calls `clearBuffers()`.
+ * `frame.dispose()` and releases every OpenCV object the frame created.
  */
 export function useCardDetection(params: CardDetectionParams): CardDetectionState {
   const quad = useSyncedValue<Quad | null>(null);
@@ -352,8 +356,12 @@ function createFrameProcessor({
   return (frame: Frame, triggerAutoCapture: CardDetectionParams['onAutoCapture']) => {
     'worklet';
     // Hoisted so the outer finally sees them after early returns; `gray` must outlive the capture warp.
-    let gray: any = null;
-    let opencvDirty = false;
+    let gray: Mat | null = null;
+    const owned: { release(): void }[] = [];
+    const own = <T extends { release(): void }>(object: T): T => {
+      owned.push(object);
+      return object;
+    };
 
     const resetTracking = () => {
       stableFrames.setBlocking(0);
@@ -472,10 +480,9 @@ function createFrameProcessor({
         lastStep = 'Uint8Array';
         const data = new Uint8Array(buffer);
 
-        lastStep = 'bufferToMat';
-        opencvDirty = true;
+        lastStep = 'createFromBuffer';
         if (yBytesPerRow === yWidth) {
-          gray = OpenCV.bufferToMat('uint8', yHeight, yWidth, 1, data);
+          gray = own(Mat.createFromBuffer('uint8', yHeight, yWidth, 1, data));
         } else {
           const tight = new Uint8Array(yWidth * yHeight);
           for (let row = 0; row < yHeight; row += 1) {
@@ -485,7 +492,7 @@ function createFrameProcessor({
               tight[dst + col] = data[src + col];
             }
           }
-          gray = OpenCV.bufferToMat('uint8', yHeight, yWidth, 1, tight);
+          gray = own(Mat.createFromBuffer('uint8', yHeight, yWidth, 1, tight));
         }
 
         // Centre-crop to the guide ROI. Buffer is sensor-landscape; portrait
@@ -504,81 +511,78 @@ function createFrameProcessor({
         roiHeight = roiH;
 
         lastStep = 'cropROI';
-        const grayRoi = OpenCV.createObject(ObjectType.Mat, 0, 0, DataTypes.CV_8UC1);
-        const roiRect = OpenCV.createObject(ObjectType.Rect, roiX, roiY, roiW, roiH);
-        OpenCV.invoke('crop', gray, grayRoi, roiRect);
+        const grayRoi = own(Mat.create(0, 0, DataTypes.CV_8UC1));
+        const roiRect = own(Rect.create(roiX, roiY, roiW, roiH));
+        OpenCV.crop(gray, grayRoi, roiRect);
 
         detWPlane = Math.min(DETECT_WIDTH, roiW);
         detHPlane = Math.round((detWPlane * roiH) / roiW);
         scalePlane = roiW / detWPlane;
 
         lastStep = 'createSmall';
-        const small = OpenCV.createObject(ObjectType.Mat, 0, 0, DataTypes.CV_8UC1);
-        const sizeSmall = OpenCV.createObject(ObjectType.Size, detWPlane, detHPlane);
+        const small = own(Mat.create(0, 0, DataTypes.CV_8UC1));
+        const sizeSmall = own(Size.create(detWPlane, detHPlane));
         lastStep = 'resize';
-        OpenCV.invoke('resize', grayRoi, small, sizeSmall, 0, 0, InterpolationFlags.INTER_AREA);
+        OpenCV.resize(grayRoi, small, sizeSmall, 0, 0, InterpolationFlags.INTER_AREA);
 
         lastStep = 'mean.brightness';
-        const brightnessScalar = OpenCV.invoke('mean', small);
-        const brightnessJs = OpenCV.toJSValue(brightnessScalar);
-        brightnessRaw = brightnessJs.a;
+        brightnessRaw = own(OpenCV.mean(small)).a;
 
         // mean(|Laplacian|) rather than var(L): no separate squaring step.
         lastStep = 'Laplacian';
-        const lapl = OpenCV.createObject(ObjectType.Mat, 0, 0, DataTypes.CV_16SC1);
-        OpenCV.invoke('Laplacian', small, lapl, DataTypes.CV_16S, 3, 1, 0, BorderTypes.BORDER_DEFAULT);
+        const lapl = own(Mat.create(0, 0, DataTypes.CV_16SC1));
+        OpenCV.Laplacian(small, lapl, DataTypes.CV_16S, 3, 1, 0, BorderTypes.BORDER_DEFAULT);
         lastStep = 'convertScaleAbs';
-        const laplAbs = OpenCV.createObject(ObjectType.Mat, 0, 0, DataTypes.CV_8UC1);
-        OpenCV.invoke('convertScaleAbs', lapl, laplAbs, 1);
+        const laplAbs = own(Mat.create(0, 0, DataTypes.CV_8UC1));
+        OpenCV.convertScaleAbs(lapl, laplAbs, 1);
         lastStep = 'mean.sharpness';
-        const sharpnessScalar = OpenCV.invoke('mean', laplAbs);
-        const sharpnessJs = OpenCV.toJSValue(sharpnessScalar);
-        sharpnessRaw = sharpnessJs.a;
+        sharpnessRaw = own(OpenCV.mean(laplAbs)).a;
 
         lastStep = 'GaussianBlur';
-        const blurred = OpenCV.createObject(ObjectType.Mat, 0, 0, DataTypes.CV_8UC1);
-        const blurKsize = OpenCV.createObject(ObjectType.Size, 5, 5);
-        OpenCV.invoke('GaussianBlur', small, blurred, blurKsize, 0);
+        const blurred = own(Mat.create(0, 0, DataTypes.CV_8UC1));
+        const blurKsize = own(Size.create(5, 5));
+        OpenCV.GaussianBlur(small, blurred, blurKsize, 0);
 
         lastStep = 'Canny';
-        const edges = OpenCV.createObject(ObjectType.Mat, 0, 0, DataTypes.CV_8UC1);
-        OpenCV.invoke('Canny', blurred, edges, 30, 100);
+        const edges = own(Mat.create(0, 0, DataTypes.CV_8UC1));
+        OpenCV.Canny(blurred, edges, 30, 100);
 
         lastStep = 'morphClose';
-        const morphKernel = OpenCV.invoke(
-          'getStructuringElement',
-          MorphShapes.MORPH_RECT,
-          OpenCV.createObject(ObjectType.Size, 5, 5),
-        );
-        const closed = OpenCV.createObject(ObjectType.Mat, 0, 0, DataTypes.CV_8UC1);
-        OpenCV.invoke('morphologyEx', edges, closed, MorphTypes.MORPH_CLOSE, morphKernel);
+        const morphKernel = own(OpenCV.getStructuringElement(MorphShapes.MORPH_RECT, own(Size.create(5, 5))));
+        const closed = own(Mat.create(0, 0, DataTypes.CV_8UC1));
+        OpenCV.morphologyEx(edges, closed, MorphTypes.MORPH_CLOSE, morphKernel);
 
         lastStep = 'countNonZero';
-        edgePixelCount = OpenCV.invoke('countNonZero', closed).value;
+        edgePixelCount = OpenCV.countNonZero(closed).value;
 
         lastStep = 'findContours';
-        const contours = OpenCV.createObject(ObjectType.MatVector);
-        OpenCV.invoke(
-          'findContours',
+        const contours = own(MatVector.create());
+        OpenCV.findContours(
           closed,
           contours,
           RetrievalModes.RETR_EXTERNAL,
           ContourApproximationModes.CHAIN_APPROX_SIMPLE,
         );
 
-        lastStep = 'toJSValue.contours';
-        const contourCount = OpenCV.toJSValue(contours).array.length;
+        lastStep = 'contours.length';
+        const contourCount = contours.length;
         contourCountForMetrics = contourCount;
         const minArea = detWPlane * detHPlane * MIN_AREA_FRACTION;
 
         for (let i = 0; i < contourCount; i += 1) {
-          const contour = OpenCV.copyObjectFromVector(contours, i);
-          const area = OpenCV.invoke('contourArea', contour, false).value;
+          const contour = own(contours.get(i));
+          const area = OpenCV.contourArea(contour, false).value;
           if (area < minArea) continue;
           largeContourCount += 1;
 
-          const rrect = OpenCV.invoke('minAreaRect', contour);
-          const rrectJs = OpenCV.toJSValue(rrect);
+          const rrect = own(OpenCV.minAreaRect(contour));
+          const rrectJs = {
+            centerX: rrect.x,
+            centerY: rrect.y,
+            width: rrect.width,
+            height: rrect.height,
+            angle: rrect.angle,
+          };
           const rectArea = rrectJs.width * rrectJs.height;
           if (rectArea <= 0) continue;
           const fillRatio = area / rectArea;
@@ -776,31 +780,24 @@ function createFrameProcessor({
       if (tune.autoCaptureEnabled && nextStable >= tune.minStableFrames) {
         lastCapture.setBlocking({ centroidX, centroidY, shortEdge: shortEdgeDet });
 
-        // Warp the exact frame that passed the gates; `gray` lives until the outer finally's clearBuffers.
+        // Warp the exact frame that passed the gates; `gray` lives until the outer finally's release.
         let captureUri = '';
         let captureError = '';
         const warpStartedAt = Date.now();
         try {
-          const srcPt0 = OpenCV.createObject(ObjectType.Point2f, bufferQuad[0].x, bufferQuad[0].y);
-          const srcPt1 = OpenCV.createObject(ObjectType.Point2f, bufferQuad[1].x, bufferQuad[1].y);
-          const srcPt2 = OpenCV.createObject(ObjectType.Point2f, bufferQuad[2].x, bufferQuad[2].y);
-          const srcPt3 = OpenCV.createObject(ObjectType.Point2f, bufferQuad[3].x, bufferQuad[3].y);
-          const srcPts = OpenCV.createObject(ObjectType.Point2fVector, [srcPt0, srcPt1, srcPt2, srcPt3]);
-
           const W = MTG_OUTPUT_WIDTH;
           const H = MTG_OUTPUT_HEIGHT;
-          const dstPt0 = OpenCV.createObject(ObjectType.Point2f, 0, 0);
-          const dstPt1 = OpenCV.createObject(ObjectType.Point2f, W - 1, 0);
-          const dstPt2 = OpenCV.createObject(ObjectType.Point2f, W - 1, H - 1);
-          const dstPt3 = OpenCV.createObject(ObjectType.Point2f, 0, H - 1);
-          const dstPts = OpenCV.createObject(ObjectType.Point2fVector, [dstPt0, dstPt1, dstPt2, dstPt3]);
-
-          const transform = OpenCV.invoke('getPerspectiveTransform', srcPts, dstPts, DecompTypes.DECOMP_LU);
-          const warped = OpenCV.createObject(ObjectType.Mat, 0, 0, DataTypes.CV_8UC1);
-          const outSize = OpenCV.createObject(ObjectType.Size, W, H);
-          const borderValue = OpenCV.createObject(ObjectType.Scalar, 0, 0, 0);
-          OpenCV.invoke(
-            'warpPerspective',
+          const outputQuad: Quad = [
+            { x: 0, y: 0 },
+            { x: W - 1, y: 0 },
+            { x: W - 1, y: H - 1 },
+            { x: 0, y: H - 1 },
+          ];
+          const transform = own(Mat.create(3, 3, DataTypes.CV_64F, perspectiveTransform(bufferQuad, outputQuad)));
+          const warped = own(Mat.create(0, 0, DataTypes.CV_8UC1));
+          const outSize = own(Size.create(W, H));
+          const borderValue = own(Scalar.create(0, 0, 0));
+          OpenCV.warpPerspective(
             gray,
             warped,
             transform,
@@ -813,7 +810,7 @@ function createFrameProcessor({
           const fileName = `lupira-scan-${now}.jpg`;
           const cacheUri = `${CACHE_DIR_PREFIX}/${fileName}`;
           const diskPath = cacheUri.replace(/^file:\/\//, '');
-          OpenCV.saveMatToFile(warped, diskPath, 'jpeg', MTG_OUTPUT_JPEG_QUALITY);
+          warped.saveToFile(diskPath, 'jpeg', MTG_OUTPUT_JPEG_QUALITY);
           captureUri = cacheUri;
         } catch (e: unknown) {
           captureError = truncatedErrorMessage(e);
@@ -832,9 +829,7 @@ function createFrameProcessor({
         });
       }
     } finally {
-      if (opencvDirty) {
-        OpenCV.clearBuffers();
-      }
+      for (const object of owned) object.release();
       frame.dispose();
     }
   };
