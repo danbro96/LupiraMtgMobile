@@ -670,8 +670,6 @@ function createFrameProcessor({
       stableFrames.setBlocking(decision.stableFrames);
 
       if (decision.fire) {
-        lastCapture.setBlocking({ centroidX, centroidY, shortEdge: shortEdgeDet });
-
         // Warp the exact frame that passed the gates; `gray` lives until the outer finally's release.
         let captureUri = '';
         let captureError = '';
@@ -704,6 +702,7 @@ function createFrameProcessor({
           const diskPath = cacheUri.replace(/^file:\/\//, '');
           warped.saveToFile(diskPath, 'jpeg', MTG_OUTPUT_JPEG_QUALITY);
           captureUri = cacheUri;
+          lastCapture.setBlocking({ centroidX, centroidY, shortEdge: shortEdgeDet });
         } catch (e: unknown) {
           captureError = truncatedErrorMessage(e);
         }
