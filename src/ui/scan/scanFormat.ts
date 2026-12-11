@@ -1,5 +1,5 @@
 import type { Palette } from '../theme';
-import type { DecisionReason } from '../../state/decision-log-store';
+import type { DecisionReason } from '../../domain/detection/policy';
 
 /** Brightness is 0..255, every other signal 0..1 — precision follows magnitude. */
 export function fmtSignal(n: number): string {

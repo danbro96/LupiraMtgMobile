@@ -2,29 +2,18 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import { File } from 'expo-file-system';
 import type { Synchronizable } from 'react-native-worklets';
 import type { CaptureDiagnostics, DetectionMetrics, FrameSize, Quad } from '../../domain/detection/types';
-import {
-  buildLogEntry,
-  deriveDecisionReason,
-  reasonsEqual,
-  useDecisionLog,
-  type DecisionReason,
-} from '../../state/decision-log-store';
+import type { DecisionReason } from '../../domain/detection/policy';
+import { buildLogEntry, reasonsEqual, useDecisionLog } from '../../state/decision-log-store';
 import { useScanSettings } from '../../state/scan-settings-store';
 import { describeError } from '../../sync/scanUploader';
 import { traceScan } from '../../debug/scanTrace';
 
 export function useDetectionTelemetry({
   metrics,
-  stableFrames,
   cameraActive,
-  captureThreshold,
-  minStableFrames,
 }: {
   metrics: Synchronizable<DetectionMetrics>;
-  stableFrames: Synchronizable<number>;
   cameraActive: boolean;
-  captureThreshold: number;
-  minStableFrames: number;
 }) {
   const appendDecisionLog = useDecisionLog((s) => s.append);
   const cameraActiveRef = useRef(cameraActive);
@@ -74,10 +63,9 @@ export function useDetectionTelemetry({
         });
       }
 
-      // Decision-log: derive a structured reason from the current metrics
-      // and append on transitions only. `fired` events are appended
+      // Decision-log: append the worklet's reason on transitions only. `fired` events are appended
       // separately from traceCaptureFired so they're never lost between ticks.
-      const reason = deriveDecisionReason(m, captureThreshold, stableFrames.getDirty(), minStableFrames);
+      const { reason } = m;
       if (!reasonsEqual(lastSampledReason.current, reason)) {
         lastSampledReason.current = reason;
         appendDecisionLog(buildLogEntry(m, reason));
@@ -85,7 +73,7 @@ export function useDetectionTelemetry({
       }
     }, 500);
     return () => clearInterval(id);
-  }, [metrics, stableFrames, captureThreshold, minStableFrames, appendDecisionLog]);
+  }, [metrics, appendDecisionLog]);
 }
 
 export function traceCaptureFired(id: string, captureUri: string, quad: Quad, frameSize: FrameSize, diag: CaptureDiagnostics) {

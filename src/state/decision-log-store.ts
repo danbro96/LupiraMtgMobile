@@ -1,27 +1,7 @@
 import { create } from 'zustand';
-import { HARD_FLOORS, type DetectionMetrics } from '../domain/detection/types';
-import { SCAN_HYSTERESIS_BAND } from './scan-settings-store';
+import type { DetectionMetrics } from '../domain/detection/types';
+import type { DecisionReason } from '../domain/detection/policy';
 import { appendCapped } from '../domain/appendCapped';
-
-/**
- * Categorised reason for the *current* decision-policy state. The pill renders one line per kind; the log
- * screen renders the same kind plus structured fields. Structured rather than a free-form string so
- * consumers can colour-code, sort or filter without re-parsing.
- */
-type FloorName = 'coverage' | 'stability' | 'sharpness' | 'brightness';
-
-export type DecisionReason =
-  | { kind: 'no-quad'; clipped: boolean }
-  | { kind: 'below-band'; composite: number; thresholdLow: number; thresholdHigh: number }
-  | {
-      kind: 'blocked-floor';
-      floor: FloorName;
-      value: number;
-      threshold: number;
-    }
-  | { kind: 'cooldown' }
-  | { kind: 'progressing'; stableFrames: number; minStableFrames: number }
-  | { kind: 'fired'; quadCentroid: { x: number; y: number } };
 
 export type DecisionLogEntry = {
   ts: number;
@@ -77,50 +57,6 @@ export const useDecisionLog = create<LogState>((set) => ({
  * transition), not on every internal-only change.
  */
 export const selectLatestDecision = (s: LogState) => s.latest;
-
-/**
- * Derive the structured `DecisionReason` from a metrics snapshot — the JS-side mirror of the worklet's gate
- * logic, using the same `HARD_FLOORS` constants and hysteresis offsets so the reason text always matches
- * actual gate behaviour. `thresholdHigh` is `settings.captureThreshold`; `thresholdLow` is derived the way
- * the worklet derives it.
- */
-export function deriveDecisionReason(
-  m: DetectionMetrics,
-  thresholdHigh: number,
-  stableFrames: number,
-  minStableFrames: number,
-): DecisionReason {
-  if (!m.hasQuad) {
-    return { kind: 'no-quad', clipped: m.clippedQuadCount > 0 };
-  }
-  // Ahead of the floors: once captured, "next card" is the actionable message whatever the signals do.
-  if (m.cooldownActive) {
-    return { kind: 'cooldown' };
-  }
-  // Report the worst-failing hard floor (largest *relative* gap below it).
-  const tooBright = m.brightness > HARD_FLOORS.brightnessMax;
-  const brightnessThreshold = tooBright ? HARD_FLOORS.brightnessMax : HARD_FLOORS.brightnessMin;
-  const floors: [FloorName, number, number, number][] = [
-    ['coverage', m.coverage, HARD_FLOORS.coverage, HARD_FLOORS.coverage - m.coverage],
-    ['stability', m.stability, HARD_FLOORS.stability, HARD_FLOORS.stability - m.stability],
-    ['sharpness', m.sharpness, HARD_FLOORS.sharpness, HARD_FLOORS.sharpness - m.sharpness],
-    ['brightness', m.brightness, brightnessThreshold, tooBright ? m.brightness - brightnessThreshold : brightnessThreshold - m.brightness],
-  ];
-  let worst: { floor: FloorName; value: number; threshold: number; gap: number } | null = null;
-  for (const [floor, value, threshold, shortfall] of floors) {
-    const gap = shortfall / threshold;
-    if (shortfall > 0 && (!worst || gap > worst.gap)) worst = { floor, value, threshold, gap };
-  }
-  if (worst) {
-    return { kind: 'blocked-floor', floor: worst.floor, value: worst.value, threshold: worst.threshold };
-  }
-  if (!m.inHysteresis) {
-    const thresholdLow = thresholdHigh - SCAN_HYSTERESIS_BAND;
-    return { kind: 'below-band', composite: m.score, thresholdHigh, thresholdLow };
-  }
-  // In the band, hard floors clear, no cooldown — actively progressing.
-  return { kind: 'progressing', stableFrames, minStableFrames };
-}
 
 /**
  * Compose a `DecisionLogEntry` from a metrics snapshot + a derived reason.

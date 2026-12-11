@@ -2,12 +2,8 @@ import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Text } from 'react-native-paper';
 import { darkColors as d } from '../theme';
-import { HARD_FLOORS } from '../../domain/detection/types';
-import {
-  selectLatestDecision,
-  useDecisionLog,
-  type DecisionReason,
-} from '../../state/decision-log-store';
+import { HARD_FLOORS, type DecisionReason } from '../../domain/detection/policy';
+import { selectLatestDecision, useDecisionLog } from '../../state/decision-log-store';
 import { fmtSignal, reasonTint } from './scanFormat';
 
 /**

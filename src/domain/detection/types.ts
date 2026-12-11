@@ -1,3 +1,5 @@
+import type { DecisionReason } from './policy';
+
 export type Point = { x: number; y: number };
 export type Quad = [Point, Point, Point, Point];
 
@@ -22,6 +24,7 @@ export type DetectionMetrics = {
   inHysteresis: boolean;
   /** True while the last captured card is still in view; cleared once it leaves the frame or moves away. */
   cooldownActive: boolean;
+  reason: DecisionReason;
   pixelFormat: string;
   orientation: string;
   isMirrored: boolean;
@@ -69,16 +72,3 @@ export const MTG_ASPECT = 2.5 / 3.5;
  * guide rectangle aligns with where the worklet actually looks.
  */
 export const GUIDE_SHORT_FRACTION = 0.55;
-
-// --- Decision-policy hard floors. Each signal must clear its floor every
-// frame; a single failure resets the stable counter regardless of composite.
-// Exported so the JS-thread debug log can derive *which* floor blocked
-// without duplicating the constants.
-export const HARD_FLOORS = {
-  coverage: 0.2,
-  stability: 0.55,
-  sharpness: 0.65,
-  /** Raw luminance band (0..255) the captured frame must sit inside. */
-  brightnessMin: 30,
-  brightnessMax: 235,
-} as const;

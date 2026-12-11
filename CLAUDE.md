@@ -9,8 +9,9 @@
   the same way.
 - **Layering**: `mobile()` preset of `@danbro96/lupira-config-eslint` with `domainImportsGenerated` (domain types
   are the generated DTOs) and a `debug/` layer (imports domain; imported by data up).
-- **Frame processor** (`ui/scan/useCardDetection.ts`): every `'worklet'` helper is self-contained (no helper →
-  helper calls); every OpenCV object a frame creates goes through `own()` and is released after `frame.dispose()`.
+- **Frame processor** (`ui/scan/useCardDetection.ts`): its `'worklet'` helpers live in `domain/detection/` and are
+  self-contained (no helper → helper calls); the capture gate and its decision reason come from `decide()`. Every
+  OpenCV object a frame creates goes through `own()` and is released after `frame.dispose()`.
 - react-native-fast-opencv 1.0.1: `Point2f.create` truncates to int and `Point2fVector.create(points)` drops its
   argument, so the warp homography comes from `domain/detection/perspectiveTransform.ts`.
 - React Compiler runs with `panicThreshold: 'all_errors'` and cannot lower `try…finally` inside a component: keep

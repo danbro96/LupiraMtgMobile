@@ -85,13 +85,7 @@ export function ScanScreen() {
     weightBrightness: settings.weightBrightness,
     onAutoCapture,
   });
-  useDetectionTelemetry({
-    metrics: detection.metrics,
-    stableFrames: detection.stableFrames,
-    cameraActive,
-    captureThreshold: settings.captureThreshold,
-    minStableFrames: settings.minStableFrames,
-  });
+  useDetectionTelemetry({ metrics: detection.metrics, cameraActive });
 
   const [reviewing, setReviewing] = useState<{ id: CaptureId; queue: boolean } | null>(null);
   const [pickPending, setPickPending] = useState(false);

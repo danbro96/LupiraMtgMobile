@@ -21,14 +21,12 @@ import {
   Scalar,
   Size,
 } from 'react-native-fast-opencv';
-import {
-  SCAN_COOLDOWN_CENTROID_FRACTION,
-  SCAN_HYSTERESIS_BAND,
-} from '../../state/scan-settings-store';
 import { perspectiveTransform } from '../../domain/detection/perspectiveTransform';
+import { orderQuadCorners, quadShortEdge, rotatedRectCorners } from '../../domain/detection/geometry';
+import { brightnessFitScore, coverageScore, sharpnessScore, stabilityScore } from '../../domain/detection/scores';
+import { COOLDOWN_CENTROID_FRACTION, decide } from '../../domain/detection/policy';
 import {
   GUIDE_SHORT_FRACTION,
-  HARD_FLOORS,
   MTG_ASPECT,
   type CaptureDiagnostics,
   type DetectionMetrics,
@@ -84,6 +82,7 @@ const INITIAL_METRICS: DetectionMetrics = {
   hardFloorPass: false,
   inHysteresis: false,
   cooldownActive: false,
+  reason: { kind: 'no-quad', clipped: false },
   pixelFormat: 'unknown',
   orientation: 'unknown',
   isMirrored: false,
@@ -134,21 +133,6 @@ const QUAD_SMOOTH_GRACE_FRAMES = 2;
 const CARD_REMOVED_MISS_FRAMES = 10;
 
 /**
- * Sharpness normalisation divisor for the mean-absolute-Laplacian metric (YUV-Y small Mat, 3×3 kernel). On
- * device, sharp sleeved-card captures measured 53–63 raw and a motion-blurred one 31 — which still OCRs to
- * mush. Dividing by 60 keeps them apart; with the 0.65 hard floor the gate sits at raw ≈ 39.
- */
-const SHARPNESS_NORM_DIVISOR = 60;
-/**
- * Stability ceiling as a fraction of the *quad's short edge*: 0.05 accepts up to 5% of the card's short side
- * worth of average corner displacement before stability drops to 0. Relative rather than an absolute pixel
- * ceiling, so hand-steadiness requirements scale with how big the card looks on screen.
- */
-const STABILITY_CEILING_FRACTION = 0.05;
-/** Minimum effective ceiling in pixels — protects against tiny / degenerate quads. */
-const STABILITY_CEILING_MIN = 6;
-
-/**
  * Per-frame card detection pipeline (vision-camera v5 / new arch).
  *
  * Frame disposal is mandatory in v5; the outer `finally` always calls
@@ -180,7 +164,7 @@ export function useCardDetection(params: CardDetectionParams): CardDetectionStat
     () => ({
       enabled: params.enabled,
       autoCaptureEnabled: params.autoCaptureEnabled,
-      /** Upper edge of the hysteresis band; the lower edge is this minus `SCAN_HYSTERESIS_BAND`. */
+      /** Upper edge of the hysteresis band; the lower edge is this minus `HYSTERESIS_BAND`. */
       thresholdHigh: params.threshold,
       minStableFrames: params.minStableFrames,
       wStability: params.weightStability,
@@ -369,6 +353,7 @@ function createFrameProcessor({
         contourCount: contourCountForMetrics,
         candidateQuadCount,
         clippedQuadCount,
+        reason: { kind: 'no-quad', clipped: clippedQuadCount > 0 },
         edgePixelCount,
         largeContourCount,
         largestContourFillPct,
@@ -525,19 +510,13 @@ function createFrameProcessor({
           if (fillRatio < FILL_RATIO_MIN) continue;
           if (Math.abs(aspect - MTG_ASPECT) > ASPECT_TOLERANCE) continue;
 
-          const angleRad = (rrectJs.angle * Math.PI) / 180;
-          const cosA = Math.cos(angleRad);
-          const sinA = Math.sin(angleRad);
-          const halfW = rrectJs.width / 2;
-          const halfH = rrectJs.height / 2;
-          const cx = rrectJs.centerX;
-          const cy = rrectJs.centerY;
-          const corners: Quad = [
-            { x: cx + (-halfW) * cosA - (-halfH) * sinA, y: cy + (-halfW) * sinA + (-halfH) * cosA },
-            { x: cx + halfW * cosA - (-halfH) * sinA, y: cy + halfW * sinA + (-halfH) * cosA },
-            { x: cx + halfW * cosA - halfH * sinA, y: cy + halfW * sinA + halfH * cosA },
-            { x: cx + (-halfW) * cosA - halfH * sinA, y: cy + (-halfW) * sinA + halfH * cosA },
-          ];
+          const corners = rotatedRectCorners(
+            rrectJs.centerX,
+            rrectJs.centerY,
+            rrectJs.width,
+            rrectJs.height,
+            rrectJs.angle,
+          );
           let clipped = false;
           for (let k = 0; k < 4; k += 1) {
             const p = corners[k];
@@ -625,14 +604,9 @@ function createFrameProcessor({
       history.setBlocking(prevHist);
 
       const shortEdgeDet = quadShortEdge(activeQuad);
-      const stabilityCeiling = Math.max(STABILITY_CEILING_MIN, shortEdgeDet * STABILITY_CEILING_FRACTION);
-      const stability = stabilityScoreNormalised(activeQuad, prevHist, stabilityCeiling);
-
+      const stability = stabilityScore(activeQuad, prevHist, shortEdgeDet);
       const coverage = coverageScore(activeQuad, detWPlane, detHPlane);
-
-      const sharpness =
-        sharpnessRaw <= 0 ? 0 : Math.min(1, sharpnessRaw / SHARPNESS_NORM_DIVISOR);
-
+      const sharpness = sharpnessScore(sharpnessRaw);
       const brightnessFit = brightnessFitScore(brightnessRaw);
 
       const composite =
@@ -641,24 +615,6 @@ function createFrameProcessor({
         tune.wCoverage * coverage +
         tune.wBrightness * brightnessFit;
 
-      const hardFloorPass =
-        coverage >= HARD_FLOORS.coverage &&
-        stability >= HARD_FLOORS.stability &&
-        sharpness >= HARD_FLOORS.sharpness &&
-        brightnessRaw >= HARD_FLOORS.brightnessMin &&
-        brightnessRaw <= HARD_FLOORS.brightnessMax;
-
-      const thresholdHigh = tune.thresholdHigh;
-      const thresholdLow = thresholdHigh - SCAN_HYSTERESIS_BAND;
-      const wasInBand = inBand.getDirty();
-      let nowInBand = wasInBand;
-      if (!wasInBand && composite >= thresholdHigh) {
-        nowInBand = true;
-      } else if (wasInBand && composite < thresholdLow) {
-        nowInBand = false;
-      }
-      inBand.setBlocking(nowInBand);
-
       const centroidX = (activeQuad[0].x + activeQuad[2].x) / 2;
       const centroidY = (activeQuad[0].y + activeQuad[2].y) / 2;
       const cooldown = lastCapture.getDirty();
@@ -666,12 +622,27 @@ function createFrameProcessor({
       if (cooldown) {
         const dx = centroidX - cooldown.centroidX;
         const dy = centroidY - cooldown.centroidY;
-        if (Math.sqrt(dx * dx + dy * dy) < cooldown.shortEdge * SCAN_COOLDOWN_CENTROID_FRACTION) {
+        if (Math.sqrt(dx * dx + dy * dy) < cooldown.shortEdge * COOLDOWN_CENTROID_FRACTION) {
           cooldownActive = true;
         } else {
           lastCapture.setBlocking(null);
         }
       }
+
+      const decision = decide({
+        coverage,
+        stability,
+        sharpness,
+        brightnessRaw,
+        composite,
+        thresholdHigh: tune.thresholdHigh,
+        wasInBand: inBand.getDirty(),
+        cooldownActive,
+        stableFrames: stableFrames.getDirty(),
+        minStableFrames: tune.minStableFrames,
+        autoCaptureEnabled: tune.autoCaptureEnabled,
+      });
+      inBand.setBlocking(decision.inBand);
 
       // Detection space → Y-plane buffer (the Mat the capture warp reads) → frame space.
       const bufferQuad = activeQuad.map((p) => ({ x: p.x * scalePlane + roiX, y: p.y * scalePlane + roiY })) as Quad;
@@ -689,21 +660,16 @@ function createFrameProcessor({
         brightnessFit,
         brightness: brightnessRaw,
         hasQuad: true,
-        hardFloorPass,
-        inHysteresis: nowInBand,
+        hardFloorPass: decision.hardFloorPass,
+        inHysteresis: decision.inBand,
         cooldownActive,
+        reason: decision.reason,
         historyDepth: prevHist.length,
       };
       metrics.setBlocking(frameMetrics);
+      stableFrames.setBlocking(decision.stableFrames);
 
-      if (!hardFloorPass || !nowInBand || cooldownActive) {
-        stableFrames.setBlocking(0);
-        return;
-      }
-
-      const nextStable = stableFrames.getDirty() + 1;
-      stableFrames.setBlocking(nextStable);
-      if (tune.autoCaptureEnabled && nextStable >= tune.minStableFrames) {
+      if (decision.fire) {
         lastCapture.setBlocking({ centroidX, centroidY, shortEdge: shortEdgeDet });
 
         // Warp the exact frame that passed the gates; `gray` lives until the outer finally's release.
@@ -745,7 +711,7 @@ function createFrameProcessor({
         resetTracking();
         runOnJS(triggerAutoCapture)(captureUri, frameQuad, { width: frameW, height: frameH }, {
           metrics: frameMetrics,
-          stableFrames: nextStable,
+          stableFrames: decision.stableFrames,
           sharpnessRaw,
           bufferQuad,
           bufferSize: { width: yWidth, height: yHeight },
@@ -761,122 +727,8 @@ function createFrameProcessor({
   };
 }
 
-// --- Pure helpers (worklet-safe). Each is fully self-contained; cross-helper
-// calls are forbidden because react-native-worklets does not reliably capture
-// sibling helpers into the worklet runtime closure.
-
 function truncatedErrorMessage(e: unknown): string {
   'worklet';
   const raw = e instanceof Error ? e.message : String(e);
   return raw.length > 200 ? `${raw.slice(0, 200)}…` : raw;
-}
-
-function orderQuadCorners(q: Quad): Quad {
-  'worklet';
-  // Find image-aligned TL/TR/BR/BL by sums and diffs of (x, y).
-  let tlIdx = 0;
-  if (q[1].x + q[1].y < q[tlIdx].x + q[tlIdx].y) tlIdx = 1;
-  if (q[2].x + q[2].y < q[tlIdx].x + q[tlIdx].y) tlIdx = 2;
-  if (q[3].x + q[3].y < q[tlIdx].x + q[tlIdx].y) tlIdx = 3;
-  let brIdx = 0;
-  if (q[1].x + q[1].y > q[brIdx].x + q[brIdx].y) brIdx = 1;
-  if (q[2].x + q[2].y > q[brIdx].x + q[brIdx].y) brIdx = 2;
-  if (q[3].x + q[3].y > q[brIdx].x + q[brIdx].y) brIdx = 3;
-  let trIdx = 0;
-  if (q[1].y - q[1].x < q[trIdx].y - q[trIdx].x) trIdx = 1;
-  if (q[2].y - q[2].x < q[trIdx].y - q[trIdx].x) trIdx = 2;
-  if (q[3].y - q[3].x < q[trIdx].y - q[trIdx].x) trIdx = 3;
-  let blIdx = 0;
-  if (q[1].y - q[1].x > q[blIdx].y - q[blIdx].x) blIdx = 1;
-  if (q[2].y - q[2].x > q[blIdx].y - q[blIdx].x) blIdx = 2;
-  if (q[3].y - q[3].x > q[blIdx].y - q[blIdx].x) blIdx = 3;
-  const tl = q[tlIdx];
-  const tr = q[trIdx];
-  const br = q[brIdx];
-  const bl = q[blIdx];
-
-  // Portrait card in landscape sensor frame: image-aligned width > height
-  // means the card's long axis lies along the image x-axis. Rotate the
-  // corner array 90° CCW so the perspective transform downstream maps the
-  // card's true top edge to the output's top edge.
-  let dx = tl.x - tr.x; let dy = tl.y - tr.y;
-  const widthA = Math.sqrt(dx * dx + dy * dy);
-  dx = tl.x - bl.x; dy = tl.y - bl.y;
-  const heightA = Math.sqrt(dx * dx + dy * dy);
-  if (widthA > heightA) {
-    return [bl, tl, tr, br];
-  }
-  return [tl, tr, br, bl];
-}
-
-/** Average of the four side lengths' shorter pair (≈ short edge of the quad). */
-function quadShortEdge(q: Quad): number {
-  'worklet';
-  let dx = q[0].x - q[1].x, dy = q[0].y - q[1].y;
-  const top = Math.sqrt(dx * dx + dy * dy);
-  dx = q[3].x - q[2].x; dy = q[3].y - q[2].y;
-  const bottom = Math.sqrt(dx * dx + dy * dy);
-  dx = q[0].x - q[3].x; dy = q[0].y - q[3].y;
-  const left = Math.sqrt(dx * dx + dy * dy);
-  dx = q[1].x - q[2].x; dy = q[1].y - q[2].y;
-  const right = Math.sqrt(dx * dx + dy * dy);
-  const w = (top + bottom) / 2;
-  const h = (left + right) / 2;
-  return Math.min(w, h);
-}
-
-/**
- * Stability score in [0..1] using a *relative* ceiling.
- * `ceiling` is the average corner displacement at which stability hits 0.
- */
-function stabilityScoreNormalised(current: Quad, history: Quad[], ceiling: number): number {
-  'worklet';
-  if (history.length < 2) return 0;
-  let total = 0;
-  let samples = 0;
-  for (let i = 0; i < history.length - 1; i += 1) {
-    const prev = history[i];
-    for (let c = 0; c < 4; c += 1) {
-      const dx = prev[c].x - current[c].x;
-      const dy = prev[c].y - current[c].y;
-      total += Math.sqrt(dx * dx + dy * dy);
-      samples += 1;
-    }
-  }
-  const avg = samples > 0 ? total / samples : ceiling;
-  const ratio = 1 - avg / ceiling;
-  if (!Number.isFinite(ratio)) return 0;
-  if (ratio < 0) return 0;
-  if (ratio > 1) return 1;
-  return ratio;
-}
-
-function coverageScore(quad: Quad, w: number, h: number): number {
-  'worklet';
-  // Inline shoelace formula on the 4 corners.
-  const a = quad[0]; const b = quad[1]; const c = quad[2]; const d = quad[3];
-  const area = Math.abs(
-    a.x * b.y - b.x * a.y + (b.x * c.y - c.x * b.y) + (c.x * d.y - d.x * c.y) + (d.x * a.y - a.x * d.y),
-  ) / 2;
-  // No upper penalty: filling the guide is the intended framing; overflow is rejected via ROI_EDGE_MARGIN.
-  const fraction = area / (w * h);
-  if (fraction <= 0.1) return 0;
-  if (fraction < 0.35) return (fraction - 0.1) / 0.25;
-  return 1;
-}
-
-/** Brightness fit in [0..1]: 1.0 inside [80, 200], ramping linearly to 0 at the hard-floor edges. */
-function brightnessFitScore(meanLum: number): number {
-  'worklet';
-  const HARD_MIN = HARD_FLOORS.brightnessMin;
-  const HARD_MAX = HARD_FLOORS.brightnessMax;
-  const SOFT_MIN = 80;
-  const SOFT_MAX = 200;
-  if (meanLum <= HARD_MIN || meanLum >= HARD_MAX) return 0;
-  if (meanLum >= SOFT_MIN && meanLum <= SOFT_MAX) return 1;
-  if (meanLum < SOFT_MIN) {
-    return (meanLum - HARD_MIN) / (SOFT_MIN - HARD_MIN);
-  }
-  // meanLum > SOFT_MAX
-  return 1 - (meanLum - SOFT_MAX) / (HARD_MAX - SOFT_MAX);
 }

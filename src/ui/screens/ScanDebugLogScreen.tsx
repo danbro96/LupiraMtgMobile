@@ -6,11 +6,8 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { toast, toastError } from '@danbro96/lupira-expo-feedback/toast';
 import { cardSurface, radii, spacing, useColors, type Palette } from '../theme';
 import { ICONS } from '../icons';
-import {
-  type DecisionLogEntry,
-  type DecisionReason,
-  useDecisionLog,
-} from '../../state/decision-log-store';
+import { type DecisionLogEntry, useDecisionLog } from '../../state/decision-log-store';
+import type { DecisionReason } from '../../domain/detection/policy';
 import { type ScanTraceEvent, useScanTrace } from '../../debug/scanTrace';
 import { fmtSignal, reasonTint } from '../scan/scanFormat';
 import { useScanSettings } from '../../state/scan-settings-store';
