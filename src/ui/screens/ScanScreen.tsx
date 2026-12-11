@@ -1,6 +1,5 @@
-import React, { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  AppState,
   LayoutChangeEvent,
   Pressable,
   StyleSheet,
@@ -9,26 +8,20 @@ import {
 import { ActivityIndicator, Text } from 'react-native-paper';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { ImpactFeedbackStyle } from 'expo-haptics';
-import { Camera, useCameraDevices, useCameraPermission } from 'react-native-vision-camera';
+import { Camera } from 'react-native-vision-camera';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
-import { CompositeNavigationProp, RouteProp, useIsFocused, useNavigation, useRoute } from '@react-navigation/native';
-import { File } from 'expo-file-system';
+import { CompositeNavigationProp, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { ApiError } from '@danbro96/lupira-http/apiError';
-import { scanCard } from '../../data/api/scan';
-import type { CardCandidateDto, ScanResponse, SelectionResponse } from '../../data/api/generated/models';
+import type { CardCandidateDto } from '../../data/api/generated/models';
 import { MtgTabParamList, RootStackParamList } from '../navigation/types';
-import {
-  addToSelection,
-  DEFAULT_ATTRIBUTES,
-  ensureCurrentSelection,
-  removeFromSelection,
-  replaceInSelection,
-  useCurrentSelection,
-} from '../../state/selection';
+import { useCurrentSelection } from '../../state/selection';
+import { useCapture } from '../../state/capture-store';
 import { useScanSettings } from '../../state/scan-settings-store';
 import type { CaptureDiagnostics, FrameSize, Quad } from '../../domain/detection/types';
+import { needsReview, newCaptureId, type CaptureId, type CaptureRecord } from '../../domain/captureQueue';
 import { useCardDetection } from '../scan/useCardDetection';
+import { useScanCamera } from '../scan/useScanCamera';
+import { traceCaptureFired, useDetectionTelemetry } from '../scan/useDetectionTelemetry';
 import { DetectionOverlay } from '../scan/DetectionOverlay';
 import { DebugMetricsPanel } from '../scan/DebugMetricsPanel';
 import { ErrorBoundary } from '../components/ErrorBoundary';
@@ -36,23 +29,7 @@ import { GuideFrame } from '../scan/GuideFrame';
 import { CaptureGallery } from '../scan/CaptureGallery';
 import { CaptureReviewModal } from '../scan/CaptureReviewModal';
 import { DecisionStatusPill } from '../scan/DecisionStatusPill';
-import { ScanBanner, type ScanBannerState } from '../scan/ScanBanner';
-import {
-  captureQueueReducer,
-  needsReview,
-  newCaptureId,
-  type CaptureAction,
-  type CaptureId,
-  type CaptureRecord,
-} from '../../domain/captureQueue';
-import {
-  buildLogEntry,
-  deriveDecisionReason,
-  reasonsEqual,
-  useDecisionLog,
-  type DecisionReason,
-} from '../../state/decision-log-store';
-import { breadcrumb } from '../../debug/breadcrumb';
+import { ScanBanner } from '../scan/ScanBanner';
 import { traceScan } from '../../debug/scanTrace';
 import { ICONS } from '../icons';
 import { darkColors, spacing, useColors, type Palette } from '../theme';
@@ -64,52 +41,13 @@ import { detach } from '@danbro96/lupira-expo-diagnostics/log';
 import { messageOf } from '../../domain/errorMessage';
 
 type Nav = CompositeNavigationProp<BottomTabNavigationProp<MtgTabParamList, 'Scan'>, NativeStackNavigationProp<RootStackParamList>>;
-type Route = RouteProp<MtgTabParamList, 'Scan'>;
 
 export function ScanScreen() {
   const navigation = useNavigation<Nav>();
-  const route = useRoute<Route>();
   const c = useColors();
   const themed = makeStyles(c);
   const confirm = useConfirm();
-  const isFocused = useIsFocused();
-  const [appState, setAppState] = useState(AppState.currentState);
-  useEffect(() => {
-    const sub = AppState.addEventListener('change', (next) => {
-      breadcrumb('appstate', 'transition', { from: AppState.currentState, to: next });
-      setAppState(next);
-    });
-    return () => sub.remove();
-  }, []);
-  const { hasPermission, requestPermission } = useCameraPermission();
-
-  // Explicitly pick a single-physical wide-angle with focus metering: the simpler
-  // `useCameraDevice('back', { physicalDevices: ['wide-angle'] })` returned a logical
-  // multicam on Galaxy S23 that reported supportsFocusMetering:false.
-  const allDevices = useCameraDevices();
-  const deviceCandidates = allDevices
-    .filter((d) => d.position === 'back')
-    .map((d) => ({
-      device: d,
-      isPhysicalWide: d.type === 'wide-angle' && !d.isVirtualDevice,
-      hasAF: d.supportsFocusMetering,
-    }));
-  const device =
-    deviceCandidates.find((d) => d.isPhysicalWide && d.hasAF)?.device ??
-    deviceCandidates.find((d) => d.hasAF)?.device ??
-    deviceCandidates[0]?.device;
-  useEffect(() => {
-    if (!device) return;
-    traceScan('camera', 'device selected', {
-      data: {
-        id: device.id,
-        type: device.type,
-        virtual: device.isVirtualDevice,
-        focusMetering: device.supportsFocusMetering,
-        backCandidates: deviceCandidates.map((d) => `${d.device.id}:${d.device.type}${d.hasAF ? '+AF' : ''}`),
-      },
-    });
-  }, [device, deviceCandidates]);
+  const { device, cameraActive, hasPermission, requestPermission } = useScanCamera();
 
   const [containerSize, setContainerSize] = useState<{ width: number; height: number }>({
     width: 0,
@@ -122,121 +60,18 @@ export function ScanScreen() {
   }, [settings]);
 
   const selectionQuery = useCurrentSelection();
-  const selectionCardsRef = useRef(selectionQuery.data?.cards);
-  useLayoutEffect(() => {
-    selectionCardsRef.current = selectionQuery.data?.cards;
-  });
-
-  const [records, dispatch] = useReducer(captureQueueReducer, [] as CaptureRecord[]);
-  const recordsRef = useRef(records);
-  useLayoutEffect(() => {
-    recordsRef.current = records;
-  });
-
-  const [banner, setBanner] = useState<ScanBannerState | null>(null);
-  const showBanner = (b: Omit<ScanBannerState, 'nonce'>) => {
-    setBanner((prev) => ({ ...b, nonce: (prev?.nonce ?? 0) + 1 }));
-  };
-  const hideBanner = () => setBanner(null);
+  const records = useCapture((s) => s.records);
+  const notice = useCapture((s) => s.notice);
+  const hideNotice = useCapture((s) => s.hideNotice);
   const [flashKey, setFlashKey] = useState(0);
 
-  const addCandidate = async (id: CaptureId, candidate: CardCandidateDto, allowDuplicate: boolean) => {
-    const selectionId = await ensureCurrentSelection();
-    const entry = await addToSelection(selectionId, candidate.printing.id, DEFAULT_ATTRIBUTES, {
-      confidence: candidate.combinedScore,
-      allowDuplicate,
-    });
-    dispatch({ type: 'capture/added', id, added: { printingId: candidate.printing.id, instanceId: entry.instanceId } });
-    return { selectionId, instanceId: entry.instanceId };
-  };
-
-  const undoAdd = async (id: CaptureId, selectionId: string, instanceId: string) => {
-    try {
-      await removeFromSelection(selectionId, [instanceId]);
-      dispatch({ type: 'capture/unadded', id });
-    } catch (err: unknown) {
-      toastError(messageOf(err));
-    }
-  };
-
-  const autoAdd = (id: CaptureId, top: CardCandidateDto) => autoAddCandidate(id, top, { addCandidate, undoAdd, showBanner });
-
-  const appendDecisionLog = useDecisionLog((s) => s.append);
-
-  const cameraActive = isFocused && appState === 'active';
-  const cameraActiveRef = useRef(cameraActive);
-  useLayoutEffect(() => {
-    cameraActiveRef.current = cameraActive;
-  });
-
-  // Uploads run one at a time: the OCR backend processes one image at a time, so parallel scans only
-  // queue there and hit its 30 s timeout. Waiting here keeps every request inside the timeout.
-  const uploadChain = useRef<Promise<void>>(Promise.resolve());
-  const uploadsPending = useRef(0);
-
-  const upload = (id: CaptureId, captureUri: string, queuedAt: number) =>
-    uploadCapture(id, captureUri, queuedAt, { dispatch, autoAdd });
-
-  const enqueueUpload = async (id: CaptureId, captureUri: string) => {
-    const queuedAt = Date.now();
-    const ahead = uploadsPending.current++;
-    traceScan('upload', ahead > 0 ? `queued behind ${ahead}` : 'POST /scans', { captureId: id, level: 'debug' });
-    const run = uploadChain.current.then(() => upload(id, captureUri, queuedAt));
-    uploadChain.current = run;
-    await run;
-    uploadsPending.current--;
-  };
-
-  const captureAndScan = async (captureUri: string, quad: Quad, frameSize: FrameSize, diag: CaptureDiagnostics) => {
+  const onAutoCapture = (captureUri: string, quad: Quad, frameSize: FrameSize, diag: CaptureDiagnostics) => {
     const id: CaptureId = newCaptureId();
-    const m = diag.metrics;
-    appendDecisionLog(
-      buildLogEntry(m, { kind: 'fired', quadCentroid: { x: (quad[0].x + quad[2].x) / 2, y: (quad[0].y + quad[2].y) / 2 } }),
-    );
-    const s = useScanSettings.getState();
-    traceScan('fire', 'auto-capture fired', {
-      captureId: id,
-      data: {
-        score: m.score,
-        stability: m.stability,
-        sharpness: m.sharpness,
-        sharpnessRaw: diag.sharpnessRaw,
-        coverage: m.coverage,
-        brightness: m.brightness,
-        stableFrames: diag.stableFrames,
-        fps: m.detectionFps,
-        frame: `${frameSize.width}x${frameSize.height}`,
-        buffer: `${diag.bufferSize.width}x${diag.bufferSize.height}`,
-        roi: diag.roi,
-        bufferQuad: diag.bufferQuad.map((p) => [Math.round(p.x), Math.round(p.y)]),
-        orientation: m.orientation,
-        mirrored: m.isMirrored,
-        threshold: s.captureThreshold,
-        minStableFrames: s.minStableFrames,
-        weights: [s.weightStability, s.weightSharpness, s.weightCoverage, s.weightBrightness],
-      },
-    });
-
-    // Empty URI = worklet's warp/save step failed. Don't surface a tile, let the next stable frame retry.
-    if (!captureUri) {
-      traceScan('crop', 'warp/encode failed', {
-        captureId: id,
-        level: 'error',
-        data: { error: diag.error, warpMs: diag.warpMs },
-      });
-      return;
-    }
-
-    logCropFile(id, captureUri, diag.warpMs);
-    dispatch({ type: 'capture/add', id, createdAt: Date.now(), uri: captureUri });
+    traceCaptureFired(id, captureUri, quad, frameSize, diag);
+    if (!captureUri) return;
     setFlashKey((k) => k + 1);
     hapticImpact(ImpactFeedbackStyle.Light);
-
-    await enqueueUpload(id, captureUri);
-  };
-
-  const onAutoCapture = (captureUri: string, quad: Quad, frameSize: FrameSize, diag: CaptureDiagnostics) => {
-    detach(captureAndScan(captureUri, quad, frameSize, diag), 'scan:capture');
+    detach(useCapture.getState().captured(id, captureUri), 'scan:capture');
   };
 
   const detection = useCardDetection({
@@ -250,72 +85,13 @@ export function ScanScreen() {
     weightBrightness: settings.weightBrightness,
     onAutoCapture,
   });
-  useEffect(() => {
-    traceScan('camera', cameraActive ? 'camera active' : 'camera inactive', {
-      level: 'debug',
-      data: { focused: isFocused, appState },
-    });
-  }, [cameraActive, isFocused, appState]);
-
-  const lastSampledStep = useRef<string>('');
-  const lastSampledError = useRef<string>('');
-  const lastSampledFormat = useRef<string>('');
-  const lastSampledReason = useRef<DecisionReason | undefined>(undefined);
-  const stall = useRef({ frames: -1, since: 0, reported: false });
-  useEffect(() => {
-    const id = setInterval(() => {
-      const m = detection.metrics.getDirty();
-      if (m.lastStep && m.lastStep !== lastSampledStep.current) {
-        lastSampledStep.current = m.lastStep;
-        // Anything other than a clean pass means frames are being skipped before contour search.
-        const abnormal = m.lastStep !== 'done' && m.lastStep !== 'detection-disabled';
-        traceScan('worklet', `step=${m.lastStep}`, {
-          level: abnormal ? 'warning' : 'debug',
-          data: { framesProcessed: m.framesProcessed, contourCount: m.contourCount, edgePixelCount: m.edgePixelCount },
-        });
-      }
-      if (m.lastError && m.lastError !== lastSampledError.current) {
-        lastSampledError.current = m.lastError;
-        traceScan('worklet', 'pipeline error', {
-          level: 'error',
-          data: { error: m.lastError, lastStep: m.lastStep, framesProcessed: m.framesProcessed },
-        });
-      }
-      const format = `${m.frameSize.width}x${m.frameSize.height} ${m.pixelFormat} ${m.orientation}${m.isMirrored ? ' mirrored' : ''} planes=${m.planesCount} bpr=${m.bytesPerRow}`;
-      if (m.frameSize.width > 0 && format !== lastSampledFormat.current) {
-        lastSampledFormat.current = format;
-        traceScan('camera', `frame format ${format}`);
-      }
-
-      // Frames stopped arriving while the camera should be streaming: frame output detached or worklet hung.
-      const now = Date.now();
-      if (m.framesProcessed !== stall.current.frames || !cameraActiveRef.current) {
-        stall.current = { frames: m.framesProcessed, since: now, reported: false };
-      } else if (!stall.current.reported && now - stall.current.since > 3000) {
-        stall.current.reported = true;
-        traceScan('worklet', 'no frames processed for 3 s while camera active', {
-          level: 'warning',
-          data: { framesProcessed: m.framesProcessed, lastStep: m.lastStep },
-        });
-      }
-
-      // Decision-log: derive a structured reason from the current metrics
-      // and append on transitions only. `fired` events are appended
-      // separately from captureAndScan so they're never lost between ticks.
-      const reason = deriveDecisionReason(
-        m,
-        settings.captureThreshold,
-        detection.stableFrames.getDirty(),
-        settings.minStableFrames,
-      );
-      if (!reasonsEqual(lastSampledReason.current, reason)) {
-        lastSampledReason.current = reason;
-        appendDecisionLog(buildLogEntry(m, reason));
-        if (__DEV__) console.log('[scan:decision]', reason);
-      }
-    }, 500);
-    return () => clearInterval(id);
-  }, [detection.metrics, detection.stableFrames, settings.captureThreshold, settings.minStableFrames, appendDecisionLog]);
+  useDetectionTelemetry({
+    metrics: detection.metrics,
+    stableFrames: detection.stableFrames,
+    cameraActive,
+    captureThreshold: settings.captureThreshold,
+    minStableFrames: settings.minStableFrames,
+  });
 
   const [reviewing, setReviewing] = useState<{ id: CaptureId; queue: boolean } | null>(null);
   const [pickPending, setPickPending] = useState(false);
@@ -331,35 +107,25 @@ export function ScanScreen() {
   const finishReview = (doneId: CaptureId) => {
     setReviewing((current) => {
       if (!current?.queue) return null;
-      const next = recordsRef.current
-        .filter((r) => r.id !== doneId && needsReview(r))
+      const next = useCapture
+        .getState()
+        .records.filter((r) => r.id !== doneId && needsReview(r))
         .sort((a, b) => a.createdAt - b.createdAt)[0];
       return next ? { id: next.id, queue: true } : null;
     });
   };
 
   const onPick = (record: CaptureRecord, candidate: CardCandidateDto) =>
-    pickCandidate(record, candidate, {
-      selectionCardsRef,
-      addCandidate,
-      confirm,
-      dispatch,
-      finishReview,
-      setPickPending,
-    });
+    pickCandidate(record, candidate, { confirm, finishReview, setPickPending });
 
   const onDiscard = async (record: CaptureRecord) => {
-    const added = record.state.kind === 'recognised' ? record.state.added : undefined;
-    if (added) {
-      try {
-        await removeFromSelection(await ensureCurrentSelection(), [added.instanceId]);
-      } catch (err: unknown) {
-        toastError(messageOf(err));
-        return;
-      }
+    try {
+      await useCapture.getState().discard(record.id);
+    } catch (err: unknown) {
+      toastError(messageOf(err));
+      return;
     }
     finishReview(record.id);
-    dispatch({ type: 'capture/dismiss', id: record.id });
   };
 
   const onSearchManually = (record: CaptureRecord) => {
@@ -370,27 +136,8 @@ export function ScanScreen() {
     navigation.navigate('PrintingPicker', { query, captureId: record.id });
   };
 
-  const manualMatch = route.params?.manualMatch;
-  useEffect(() => {
-    if (!manualMatch) return;
-    dispatch({
-      type: 'capture/added',
-      id: manualMatch.captureId,
-      added: { printingId: manualMatch.printingId, instanceId: manualMatch.instanceId },
-    });
-    navigation.setParams({ manualMatch: undefined });
-  }, [manualMatch, navigation]);
-
-  const onRetry = (id: CaptureId) => {
-    const record = recordsRef.current.find((r) => r.id === id);
-    if (record?.state.kind !== 'error' || !record.state.uri) return;
-    traceScan('upload', 'retry', { captureId: id });
-    dispatch({ type: 'capture/retry', id });
-    detach(enqueueUpload(id, record.state.uri), 'scan:upload');
-  };
-  const onDismissTile = (id: CaptureId) => {
-    dispatch({ type: 'capture/dismiss', id });
-  };
+  const onRetry = (id: CaptureId) => detach(useCapture.getState().retry(id), 'scan:upload');
+  const onDismissTile = (id: CaptureId) => useCapture.getState().dismiss(id);
 
   const selectionCount = selectionQuery.data?.cards.length ?? 0;
   const goToSelection = () => navigation.navigate('Selection');
@@ -479,7 +226,7 @@ export function ScanScreen() {
         </View>
       ) : null}
 
-      <ScanBanner banner={banner} onHide={hideBanner} />
+      <ScanBanner banner={notice} onHide={hideNotice} />
 
       <DecisionStatusPill showDebug={showDebug} />
 
@@ -514,140 +261,42 @@ export function ScanScreen() {
         remaining={remainingInQueue}
         showScores={showDebug}
         pending={pickPending}
-        onPick={(candidate) => reviewingRecord && void onPick(reviewingRecord, candidate)}
+        onPick={(candidate) => reviewingRecord && detach(onPick(reviewingRecord, candidate), 'scan:pick')}
         onSearch={() => reviewingRecord && onSearchManually(reviewingRecord)}
-        onDiscard={() => reviewingRecord && void onDiscard(reviewingRecord)}
+        onDiscard={() => reviewingRecord && detach(onDiscard(reviewingRecord), 'scan:discard')}
         onClose={() => setReviewing(null)}
       />
     </View>
   );
 }
 
-async function autoAddCandidate(
-  id: CaptureId,
-  top: CardCandidateDto,
-  {
-    addCandidate,
-    undoAdd,
-    showBanner,
-  }: {
-    addCandidate: (
-      id: CaptureId,
-      candidate: CardCandidateDto,
-      allowDuplicate: boolean,
-    ) => Promise<{ selectionId: string; instanceId: string }>;
-    undoAdd: (id: CaptureId, selectionId: string, instanceId: string) => Promise<void>;
-    showBanner: (b: Omit<ScanBannerState, 'nonce'>) => void;
-  },
-) {
-  try {
-    const { selectionId, instanceId } = await addCandidate(id, top, false);
-    hapticSuccess();
-    showBanner({
-      tone: 'success',
-      message: `${top.printing.name} added`,
-      action: { label: 'Undo', onPress: () => detach(undoAdd(id, selectionId, instanceId), 'scan:undo') },
-    });
-    traceScan('add', `auto-added ${top.printing.name}`, { captureId: id });
-  } catch (err: unknown) {
-    if (err instanceof ApiError && err.status === 409) {
-      traceScan('add', 'auto-add skipped: already in selection', { captureId: id, level: 'debug' });
-      showBanner({
-        tone: 'info',
-        message: `${top.printing.name} is already in the selection`,
-        action: {
-          label: 'Add another',
-          onPress: () => void addCandidate(id, top, true).then(hapticSuccess, (e: unknown) => toastError(messageOf(e))),
-        },
-      });
-      return;
-    }
-    traceScan('add', 'auto-add failed', { captureId: id, level: 'warning', data: describeError(err) });
-  }
-}
-
-async function uploadCapture(
-  id: CaptureId,
-  captureUri: string,
-  queuedAt: number,
-  {
-    dispatch,
-    autoAdd,
-  }: {
-    dispatch: React.Dispatch<CaptureAction>;
-    autoAdd: (id: CaptureId, top: CardCandidateDto) => Promise<void>;
-  },
-) {
-  const uploadStartedAt = Date.now();
-  const queueMs = uploadStartedAt - queuedAt;
-  try {
-    const response = await scanCard(captureUri);
-    traceScan('result', `${response.confidence} · ${response.candidates[0]?.printing.name ?? 'no match'}`, {
-      captureId: id,
-      level: response.candidates.length === 0 ? 'warning' : 'info',
-      data: { queueMs, uploadMs: Date.now() - uploadStartedAt, ...summariseScanResponse(response) },
-    });
-    dispatch({ type: 'capture/recognised', id, response });
-
-    // Lower-confidence captures stay staged for tap-to-confirm review. Awaited so selection writes
-    // stay serial with the upload chain (concurrent first adds would each create a selection).
-    if (response.confidence === 'High' && response.candidates.length > 0) {
-      await autoAdd(id, response.candidates[0]);
-    }
-  } catch (err: unknown) {
-    const msg = messageOf(err);
-    traceScan('upload', 'scan request failed', {
-      captureId: id,
-      level: 'error',
-      data: { queueMs, uploadMs: Date.now() - uploadStartedAt, ...describeError(err) },
-    });
-    dispatch({ type: 'capture/error', id, message: msg });
-  }
-}
-
 async function pickCandidate(
   record: CaptureRecord,
   candidate: CardCandidateDto,
   {
-    selectionCardsRef,
-    addCandidate,
     confirm,
-    dispatch,
     finishReview,
     setPickPending,
   }: {
-    selectionCardsRef: React.RefObject<SelectionResponse['cards'] | undefined>;
-    addCandidate: (id: CaptureId, candidate: CardCandidateDto, allowDuplicate: boolean) => Promise<unknown>;
     confirm: ReturnType<typeof useConfirm>;
-    dispatch: React.Dispatch<CaptureAction>;
     finishReview: (doneId: CaptureId) => void;
     setPickPending: (pending: boolean) => void;
   },
 ) {
-  if (record.state.kind !== 'recognised') return;
-  const previous = record.state.added;
+  const { pick } = useCapture.getState();
   setPickPending(true);
   try {
-    if (previous) {
-      // The cache can lag a just-auto-added entry, so fall back to defaults rather than skipping the swap.
-      const attrs = selectionCardsRef.current?.find((e) => e.instanceId === previous.instanceId) ?? DEFAULT_ATTRIBUTES;
-      const selectionId = await ensureCurrentSelection();
-      const [instanceId] = await replaceInSelection(selectionId, [previous.instanceId], candidate.printing.id, attrs);
-      dispatch({ type: 'capture/added', id: record.id, added: { printingId: candidate.printing.id, instanceId } });
-    } else {
-      try {
-        await addCandidate(record.id, candidate, false);
-      } catch (err: unknown) {
-        if (!(err instanceof ApiError && err.status === 409)) throw err;
-        const again = await confirm({
-          title: 'Already in selection',
-          message: `${candidate.printing.name} is already in your selection. Add another copy?`,
-          confirmLabel: 'Add another',
-        });
-        if (!again) return;
-        await addCandidate(record.id, candidate, true);
-      }
+    let outcome = await pick(record.id, candidate, { allowDuplicate: false });
+    if (outcome === 'duplicate') {
+      const again = await confirm({
+        title: 'Already in selection',
+        message: `${candidate.printing.name} is already in your selection. Add another copy?`,
+        confirmLabel: 'Add another',
+      });
+      if (!again) return;
+      outcome = await pick(record.id, candidate, { allowDuplicate: true });
     }
+    if (outcome === 'gone') return;
     hapticSuccess();
     finishReview(record.id);
   } catch (err: unknown) {
@@ -655,59 +304,6 @@ async function pickCandidate(
   } finally {
     setPickPending(false);
   }
-}
-
-function logCropFile(captureId: string, uri: string, warpMs: number) {
-  try {
-    const file = new File(uri);
-    const exists = file.exists;
-    traceScan('crop', 'crop saved', {
-      captureId,
-      level: exists ? 'debug' : 'error',
-      data: { uri, exists, bytes: exists ? file.size : 0, warpMs },
-    });
-  } catch (e: unknown) {
-    traceScan('crop', 'crop stat failed', { captureId, level: 'warning', data: describeError(e) });
-  }
-}
-
-function summariseScanResponse(r: ScanResponse): Record<string, unknown> {
-  const d = r.debug;
-  return {
-    scanId: r.scanId,
-    confidence: r.confidence,
-    candidateCount: r.candidates.length,
-    top: r.candidates.slice(0, 3).map((c) => ({
-      name: c.printing.name,
-      set: `${c.printing.setCode} #${c.printing.collectorNumber}`,
-      combined: c.combinedScore,
-      ocr: c.ocrAggregateScore,
-      nameScore: c.nameScore,
-      hamming: c.hammingDistance,
-      byPHash: c.matchedByPHash,
-      byName: c.matchedByName,
-    })),
-    ocrName: `${d.zones.name} (${d.zones.nameConfidence.toFixed(2)})`,
-    ocrTypeLine: `${d.zones.typeLine} (${d.zones.typeLineConfidence.toFixed(2)})`,
-    ocrBottom: `${d.zones.bottomMetadata} (${d.zones.bottomMetadataConfidence.toFixed(2)})`,
-    setSymbol: d.setSymbol ? `${d.setSymbol.setCode} hd=${d.setSymbol.hammingDistance} s=${d.setSymbol.score.toFixed(2)}` : null,
-    pHash: d.imagePHash,
-    cropped: d.isCropped,
-    cropConfidence: d.cropConfidence,
-    cropRotated: d.cropRotated,
-    rotationRetried: d.rotationRetried,
-    croppedSize: `${d.croppedWidth}x${d.croppedHeight}`,
-    ocrRegions: d.ocrRegionCount,
-    pHashCandidates: d.pHashCandidateCount,
-    ocrCandidates: d.ocrCandidateCount,
-    ocrMs: d.ocrLatencyMs,
-    pHashMs: d.pHashLatencyMs,
-  };
-}
-
-function describeError(err: unknown): Record<string, unknown> {
-  if (err instanceof ApiError) return { status: err.status, error: err.message.slice(0, 500) };
-  return { error: messageOf(err) };
 }
 
 const makeStyles = (c: Palette) =>

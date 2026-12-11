@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // The session mechanics are covered in @danbro96/lupira-expo-oidc; these pin what MTG adds on top.
 const secure = vi.hoisted(() => new Map<string, string>());
 const refusedDeletes = vi.hoisted(() => new Set<string>());
+const resetCaptures = vi.hoisted(() => vi.fn());
 vi.mock('expo-secure-store', () => ({
   getItemAsync: vi.fn(async (k: string) => secure.get(k) ?? null),
   setItemAsync: vi.fn(async (k: string, v: string) => void secure.set(k, v)),
@@ -16,6 +17,7 @@ vi.mock('expo-auth-session', () => ({}));
 vi.mock('@sentry/react-native', () => ({ setUser: vi.fn(), captureMessage: vi.fn(), addBreadcrumb: vi.fn() }));
 vi.mock('../data/auth/oidc', () => ({ oidc: { refreshTokens: vi.fn() } }));
 vi.mock('../data/auth/authDebug', () => ({ logAuth: vi.fn() }));
+vi.mock('./capture-store', () => ({ useCapture: { getState: () => ({ reset: resetCaptures }) } }));
 
 import * as Sentry from '@sentry/react-native';
 import { useAuth } from './auth-store';
@@ -56,6 +58,7 @@ describe('sign-in', () => {
     await useAuth.getState().clearSession();
     expect(useAuth.getState()).toMatchObject({ isAdmin: false, token: null, user: null });
     expect(Sentry.setUser).toHaveBeenLastCalledWith(null);
+    expect(resetCaptures).toHaveBeenCalled();
   });
 
   it('forgets the previous account’s selection when another account signs in', async () => {

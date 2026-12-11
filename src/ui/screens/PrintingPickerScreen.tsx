@@ -15,6 +15,7 @@ import {
   ensureCurrentSelection,
   replaceInSelection,
 } from '../../state/selection';
+import { useCapture } from '../../state/capture-store';
 import { cardSurface, radii, spacing, useColors, type Palette } from '../theme';
 import { ICONS } from '../icons';
 import { CARD_IMAGE_ASPECT } from '../../domain/cardImage';
@@ -30,7 +31,7 @@ type Styles = ReturnType<typeof makeStyles>;
 
 /**
  * Manual match: search by name → pick the exact printing. Adds it to the selection, or swaps it in for
- * `replaceInstanceIds` (change printing). With `captureId`, hands the result back to the scan gallery.
+ * `replaceInstanceIds` (change printing). With `captureId`, marks that scan capture as added.
  */
 export function PrintingPickerScreen() {
   const navigation = useNavigation<Nav>();
@@ -145,10 +146,8 @@ async function pickPrinting(
       : [(await addToSelection(selectionId, printing.id, attrs, { allowDuplicate: true })).instanceId];
     hapticSuccess();
     if (params.captureId) {
-      navigation.popTo('Tabs', {
-        screen: 'Scan',
-        params: { manualMatch: { captureId: params.captureId, printingId: printing.id, instanceId: instanceIds[0] } },
-      });
+      useCapture.getState().markAdded(params.captureId, { printingId: printing.id, instanceId: instanceIds[0] });
+      navigation.popTo('Tabs', { screen: 'Scan' });
     } else {
       navigation.goBack();
     }

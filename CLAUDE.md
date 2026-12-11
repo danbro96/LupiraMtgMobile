@@ -13,4 +13,6 @@
   helper calls); every OpenCV object a frame creates goes through `own()` and is released after `frame.dispose()`.
 - react-native-fast-opencv 1.0.1: `Point2f.create` truncates to int and `Point2fVector.create(points)` drops its
   argument, so the warp homography comes from `domain/detection/perspectiveTransform.ts`.
+- React Compiler runs with `panicThreshold: 'all_errors'` and cannot lower `try…finally` inside a component: keep
+  such handlers in module-level functions. Only `npx expo export` catches this, not typecheck or lint.
 - `react-native-worklets/plugin` must stay last in `babel.config.js`.

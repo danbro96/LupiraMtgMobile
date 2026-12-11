@@ -4,14 +4,7 @@ import { Text } from 'react-native-paper';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { ICONS } from '../icons';
 import { darkColors as d } from '../theme';
-
-export type ScanBannerState = {
-  /** Re-arms the auto-hide timer even when the message repeats. */
-  nonce: number;
-  message: string;
-  tone: 'success' | 'info';
-  action?: { label: string; onPress: () => void };
-};
+import type { CaptureNotice } from '../../state/capture-store';
 
 const HIDE_AFTER_MS = 3000;
 
@@ -19,7 +12,7 @@ const HIDE_AFTER_MS = 3000;
  * Top-of-camera confirmation ("Lightning Bolt added · Undo"). Not the app toast: that sits at the bottom
  * where it would cover the capture gallery.
  */
-export function ScanBanner({ banner, onHide }: { banner: ScanBannerState | null; onHide: () => void }) {
+export function ScanBanner({ banner, onHide }: { banner: CaptureNotice | null; onHide: () => void }) {
   useEffect(() => {
     if (!banner) return;
     const t = setTimeout(onHide, HIDE_AFTER_MS);

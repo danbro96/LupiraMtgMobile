@@ -3,8 +3,7 @@ import type { NavigatorScreenParams } from '@react-navigation/native';
 
 export type MtgTabParamList = {
   Search: undefined;
-  /** `manualMatch`: a capture resolved in PrintingPicker, handed back so its gallery tile shows as added. */
-  Scan: { manualMatch?: { captureId: string; printingId: string; instanceId: string } } | undefined;
+  Scan: undefined;
   Collections: undefined;
 };
 

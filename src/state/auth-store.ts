@@ -6,6 +6,7 @@ import { oidc } from '../data/auth/oidc';
 import { logAuth } from '../data/auth/authDebug';
 import { isAdminFromTokens } from '../data/auth/isAdminFromTokens';
 import { useSelection } from './selection-store';
+import { useCapture } from './capture-store';
 
 interface MtgAuth {
   /** From the sign-in's `groups` claim; in memory only (re-read each login). */
@@ -26,6 +27,7 @@ export const useAuth = createAuthStore<MtgAuth>({
   beforeSignOut: reason => {
     if (reason === 'expired') logAuth('logout', 'session expired/revoked');
     useAuth.setState({ isAdmin: false });
+    useCapture.getState().reset();
   },
   onDefinitiveFailure: e => Sentry.captureMessage(`auth: definitive refresh failure — ${e.message}`, 'warning'),
   extend: (set, get) => ({

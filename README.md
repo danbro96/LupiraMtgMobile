@@ -78,8 +78,8 @@ LupiraMtgMobile/
     ├── debug/               Sentry breadcrumbs, scan trace ring buffer
     ├── domain/              pure logic: capture queue, selection groups, search filters, detection geometry
     ├── data/                generated client + mutator, scan upload, OIDC config + client
-    ├── sync/                react-query client, runMutation
-    ├── state/               Zustand stores (auth, prefs, scan settings, selection, decision log), selection writes
+    ├── sync/                react-query client, runMutation, serial scan upload queue
+    ├── state/               Zustand stores (auth, prefs, scan settings, selection, captures, decision log), selection writes
     └── ui/                  screens, navigation, scan HUD + frame processor, search widgets, hooks,
                              theme (MTG palette, Paper/nav themes), ICONS, card symbols
 ```
