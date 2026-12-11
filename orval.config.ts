@@ -4,7 +4,7 @@ import { defineConfig } from 'orval';
  * Orval config for the LupiraMtgApi backend; `backend-openapi.json` is refreshed by `npm run fetch:openapi`.
  *
  * `tags-split`: per-tag files give cleaner imports and tighter diffs. `client: 'react-query'` because the app is
- * online-only, with no sync engine calling bare fetchers. `shouldSplitQueryKey` makes keys path segments, so a list
+ * online-only, with no sync engine calling bare fetchers. QUERY operations (card search) are read as queries. `shouldSplitQueryKey` makes keys path segments, so a list
  * key prefix-matches its details; `mutationInvalidates` is the app's only cache invalidation. The mutator reads the
  * session through the lupira-http AuthPort at call time, so the settings-screen API URL override applies live.
  *
@@ -26,6 +26,7 @@ export default defineConfig({
         query: {
           signal: true,
           shouldSplitQueryKey: true,
+          isQuery: (_operation, verb) => verb === 'query',
           mutationInvalidates: [
             {
               onMutations: [
@@ -46,7 +47,7 @@ export default defineConfig({
           ],
         },
         operations: {
-          ListCards: { query: { useInfinite: true, useInfiniteQueryParam: 'skip' } },
+          SearchCards: { query: { useInfinite: true, useInfiniteQueryParam: 'skip', useInfiniteQueryParamLocation: 'body' } },
         },
       },
       clean: true,

@@ -740,6 +740,62 @@
             }
           }
         },
+        "deprecated": true,
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      },
+      "query": {
+        "tags": [
+          "Cards"
+        ],
+        "summary": "Search functionally distinct cards with a structured filter body.",
+        "description": "Same filters, sort and pagination as `GET /cards` (`q`, `set`, `rarity`, `color`, `colors`,\n`type`, `cmc`, `cmcMin`, `cmcMax`, `power`, `toughness`, `sort`, `order`, `take`, `skip`),\nsent as a JSON body. Every property is optional; all given filters are AND'd together.\nSafe and idempotent, like a GET.",
+        "operationId": "SearchCards",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchCardsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
         "security": [
           {
             "Bearer": []
@@ -3747,6 +3803,107 @@
             "format": "double"
           }
         }
+      },
+      "SearchCardsRequest": {
+        "type": "object",
+        "properties": {
+          "q": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "set": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "color": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "colors": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "rarity": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "cmc": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "float"
+          },
+          "cmcMin": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "float"
+          },
+          "cmcMax": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "float"
+          },
+          "power": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "toughness": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sort": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "order": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "take": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "skip": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        },
+        "description": "Body of `QUERY /cards`: the filters, sort and paging of `GET /cards`, in the request body."
       },
       "SelectionEntryDto": {
         "required": [

@@ -6,7 +6,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { keepPreviousData } from '@tanstack/react-query';
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { useListCards, useListPrintings } from '../../data/api/generated/cards/cards';
+import { useSearchCards, useListPrintings } from '../../data/api/generated/cards/cards';
 import type { CardDto, CardPrintingDto } from '../../data/api/generated/models';
 import { RootStackParamList } from '../navigation/types';
 import {
@@ -48,7 +48,7 @@ export function PrintingPickerScreen() {
     navigation.setOptions({ title: oracleId ? 'Pick printing' : 'Find card' });
   }, [navigation, oracleId]);
 
-  const cards = useListCards(
+  const cards = useSearchCards(
     { q: debounced.trim(), take: 30 },
     { query: { enabled: !oracleId && debounced.trim().length > 1, placeholderData: keepPreviousData } },
   );

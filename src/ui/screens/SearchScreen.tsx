@@ -4,7 +4,7 @@ import { ActivityIndicator, Badge, Chip, Searchbar, Text } from 'react-native-pa
 import { Image } from 'expo-image';
 import { FlashList, type ListRenderItem } from '@shopify/flash-list';
 import { keepPreviousData } from '@tanstack/react-query';
-import { useListCardsInfinite } from '../../data/api/generated/cards/cards';
+import { useSearchCardsInfinite } from '../../data/api/generated/cards/cards';
 import type { CardDto } from '../../data/api/generated/models';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
@@ -31,7 +31,7 @@ import {
   SORT_OPTIONS,
   activeFilters,
   effectiveSort,
-  toCardParams,
+  toCardSearch,
   type SearchFilters,
   type SortOption,
 } from '../../domain/searchFilters';
@@ -63,9 +63,9 @@ export function SearchScreen() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
 
-  const params = toCardParams(debounced, filters, sortOption);
-  const cards = useListCardsInfinite(
-    { ...params, take: PAGE_SIZE },
+  const search = toCardSearch(debounced, filters, sortOption);
+  const cards = useSearchCardsInfinite(
+    { ...search, take: PAGE_SIZE },
     {
       query: {
         initialPageParam: 0,

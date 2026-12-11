@@ -53,6 +53,7 @@ export * from './scanResponse';
 export * from './scanSetSymbol';
 export * from './scanSummaryDto';
 export * from './scanZoneTexts';
+export * from './searchCardsRequest';
 export * from './selectionEntryDto';
 export * from './selectionResponse';
 export * from './setDto';

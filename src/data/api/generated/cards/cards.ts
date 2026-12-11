@@ -32,7 +32,8 @@ import type {
   CardPrintingDto,
   ListCardsParams,
   ListPricesParams,
-  ProblemDetails
+  ProblemDetails,
+  SearchCardsRequest
 } from '../models';
 
 import { apiFetch } from '../../mutators';
@@ -40,6 +41,26 @@ import { apiFetch } from '../../mutators';
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
+
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
 
 
 const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKey: K } => {
@@ -96,6 +117,7 @@ export const getListCardsUrl = (params?: ListCardsParams,) => {
  * **Pagination**: `take` 1–100 (default 25), `skip` for paging.
  *
  * Use `GET /cards/{oracleId}/printings` to drill into printings for a specific card.
+ * @deprecated
  * @summary List or search functionally distinct cards (one entry per Oracle ID).
  */
 export const listCards = async (params?: ListCardsParams, options?: Parameters<typeof apiFetch>[1]): Promise<CardListResponse> => {
@@ -113,184 +135,11 @@ export const listCards = async (params?: ListCardsParams, options?: Parameters<t
 
 
 
-export const getListCardsInfiniteQueryKey = (params?: ListCardsParams,) => {
-    return [
-    'infinite', 'cards', ...(params ? [params] : [])
-    ] as const;
-    }
-
 export const getListCardsQueryKey = (params?: ListCardsParams,) => {
     return [
     'cards', ...(params ? [params] : [])
     ] as const;
     }
-
-
-export const getListCardsInfiniteQueryOptions = <TData = InfiniteData<Awaited<ReturnType<typeof listCards>>, ListCardsParams['skip']>, TError = ProblemDetails>(params?: ListCardsParams, options?: { query?:Partial<UseInfiniteQueryOptions<Awaited<ReturnType<typeof listCards>>, TError, TData, QueryKey, ListCardsParams['skip']>>, request?: SecondParameter<typeof apiFetch>}
-) => {
-
-const {query: queryOptions, request: requestOptions} = options ?? {};
-
-  const queryKey =  queryOptions?.queryKey ?? getListCardsInfiniteQueryKey(params);
-
-
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof listCards>>, QueryKey, ListCardsParams['skip']> = ({ signal, pageParam }) => listCards({...params, 'skip': pageParam ?? params?.['skip']}, { signal, ...requestOptions });
-
-
-
-
-
-   return  { queryKey, queryFn, ...queryOptions} as UseInfiniteQueryOptions<Awaited<ReturnType<typeof listCards>>, TError, TData, QueryKey, ListCardsParams['skip']> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type ListCardsInfiniteQueryResult = NonNullable<Awaited<ReturnType<typeof listCards>>>
-export type ListCardsInfiniteQueryError = ProblemDetails
-
-
-/**
- * Returns one row per Oracle ID — i.e. functionally distinct cards. Each row carries
- * oracle-level fields (name, type line, oracle text, color identity, mana cost, CMC)
- * plus a representative thumbnail picked deterministically (English, latest non-foil
- * printing with an image).
- *
- * **Filters** (all optional, AND'd together):
- * - `q` — fuzzy match on card name (Postgres `pg_trgm`).
- * - `set` — keep only cards with a printing in this set code (e.g. `m21`).
- * - `rarity` — `common|uncommon|rare|mythic|special`.
- * - `color` — single color identity letter (`W|U|B|R|G`).
- * - `colors` — comma-separated multi-color identity (AND), e.g. `colors=W,U` keeps
- *   only cards whose color identity contains every listed letter.
- * - `type` — fuzzy match on the recomposed type line (e.g. `type=goblin warrior`).
- * - `cmc` — exact converted mana cost.
- * - `cmcMin` / `cmcMax` — CMC range bounds (inclusive).
- * - `power` / `toughness` — exact match (strings, since `*` and `1+1` are valid).
- *
- * **Sort**: `sort=name|cmc|releasedAt|rarity|relevance`. Defaults to `relevance` when
- * `q` is provided, otherwise `name`. `order=asc|desc` (relevance is always best-first).
- *
- * **Pagination**: `take` 1–100 (default 25), `skip` for paging.
- *
- * Use `GET /cards/{oracleId}/printings` to drill into printings for a specific card.
- * @summary List or search functionally distinct cards (one entry per Oracle ID).
- */
-export function useListCardsInfinite<TData = InfiniteData<Awaited<ReturnType<typeof listCards>>, ListCardsParams['skip']>, TError = ProblemDetails>(
- params: undefined |  ListCardsParams, options: { query:Partial<UseInfiniteQueryOptions<Awaited<ReturnType<typeof listCards>>, TError, TData, QueryKey, ListCardsParams['skip']>> & Pick<
-        DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof listCards>>,
-          TError,
-          Awaited<ReturnType<typeof listCards>>, QueryKey
-        > , 'initialData'
-      >, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
-  ):  DefinedUseInfiniteQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * Returns one row per Oracle ID — i.e. functionally distinct cards. Each row carries
- * oracle-level fields (name, type line, oracle text, color identity, mana cost, CMC)
- * plus a representative thumbnail picked deterministically (English, latest non-foil
- * printing with an image).
- *
- * **Filters** (all optional, AND'd together):
- * - `q` — fuzzy match on card name (Postgres `pg_trgm`).
- * - `set` — keep only cards with a printing in this set code (e.g. `m21`).
- * - `rarity` — `common|uncommon|rare|mythic|special`.
- * - `color` — single color identity letter (`W|U|B|R|G`).
- * - `colors` — comma-separated multi-color identity (AND), e.g. `colors=W,U` keeps
- *   only cards whose color identity contains every listed letter.
- * - `type` — fuzzy match on the recomposed type line (e.g. `type=goblin warrior`).
- * - `cmc` — exact converted mana cost.
- * - `cmcMin` / `cmcMax` — CMC range bounds (inclusive).
- * - `power` / `toughness` — exact match (strings, since `*` and `1+1` are valid).
- *
- * **Sort**: `sort=name|cmc|releasedAt|rarity|relevance`. Defaults to `relevance` when
- * `q` is provided, otherwise `name`. `order=asc|desc` (relevance is always best-first).
- *
- * **Pagination**: `take` 1–100 (default 25), `skip` for paging.
- *
- * Use `GET /cards/{oracleId}/printings` to drill into printings for a specific card.
- * @summary List or search functionally distinct cards (one entry per Oracle ID).
- */
-export function useListCardsInfinite<TData = InfiniteData<Awaited<ReturnType<typeof listCards>>, ListCardsParams['skip']>, TError = ProblemDetails>(
- params?: ListCardsParams, options?: { query?:Partial<UseInfiniteQueryOptions<Awaited<ReturnType<typeof listCards>>, TError, TData, QueryKey, ListCardsParams['skip']>> & Pick<
-        UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof listCards>>,
-          TError,
-          Awaited<ReturnType<typeof listCards>>, QueryKey
-        > , 'initialData'
-      >, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
-  ):  UseInfiniteQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * Returns one row per Oracle ID — i.e. functionally distinct cards. Each row carries
- * oracle-level fields (name, type line, oracle text, color identity, mana cost, CMC)
- * plus a representative thumbnail picked deterministically (English, latest non-foil
- * printing with an image).
- *
- * **Filters** (all optional, AND'd together):
- * - `q` — fuzzy match on card name (Postgres `pg_trgm`).
- * - `set` — keep only cards with a printing in this set code (e.g. `m21`).
- * - `rarity` — `common|uncommon|rare|mythic|special`.
- * - `color` — single color identity letter (`W|U|B|R|G`).
- * - `colors` — comma-separated multi-color identity (AND), e.g. `colors=W,U` keeps
- *   only cards whose color identity contains every listed letter.
- * - `type` — fuzzy match on the recomposed type line (e.g. `type=goblin warrior`).
- * - `cmc` — exact converted mana cost.
- * - `cmcMin` / `cmcMax` — CMC range bounds (inclusive).
- * - `power` / `toughness` — exact match (strings, since `*` and `1+1` are valid).
- *
- * **Sort**: `sort=name|cmc|releasedAt|rarity|relevance`. Defaults to `relevance` when
- * `q` is provided, otherwise `name`. `order=asc|desc` (relevance is always best-first).
- *
- * **Pagination**: `take` 1–100 (default 25), `skip` for paging.
- *
- * Use `GET /cards/{oracleId}/printings` to drill into printings for a specific card.
- * @summary List or search functionally distinct cards (one entry per Oracle ID).
- */
-export function useListCardsInfinite<TData = InfiniteData<Awaited<ReturnType<typeof listCards>>, ListCardsParams['skip']>, TError = ProblemDetails>(
- params?: ListCardsParams, options?: { query?:Partial<UseInfiniteQueryOptions<Awaited<ReturnType<typeof listCards>>, TError, TData, QueryKey, ListCardsParams['skip']>>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
-  ):  UseInfiniteQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * Returns one row per Oracle ID — i.e. functionally distinct cards. Each row carries
- * oracle-level fields (name, type line, oracle text, color identity, mana cost, CMC)
- * plus a representative thumbnail picked deterministically (English, latest non-foil
- * printing with an image).
- *
- * **Filters** (all optional, AND'd together):
- * - `q` — fuzzy match on card name (Postgres `pg_trgm`).
- * - `set` — keep only cards with a printing in this set code (e.g. `m21`).
- * - `rarity` — `common|uncommon|rare|mythic|special`.
- * - `color` — single color identity letter (`W|U|B|R|G`).
- * - `colors` — comma-separated multi-color identity (AND), e.g. `colors=W,U` keeps
- *   only cards whose color identity contains every listed letter.
- * - `type` — fuzzy match on the recomposed type line (e.g. `type=goblin warrior`).
- * - `cmc` — exact converted mana cost.
- * - `cmcMin` / `cmcMax` — CMC range bounds (inclusive).
- * - `power` / `toughness` — exact match (strings, since `*` and `1+1` are valid).
- *
- * **Sort**: `sort=name|cmc|releasedAt|rarity|relevance`. Defaults to `relevance` when
- * `q` is provided, otherwise `name`. `order=asc|desc` (relevance is always best-first).
- *
- * **Pagination**: `take` 1–100 (default 25), `skip` for paging.
- *
- * Use `GET /cards/{oracleId}/printings` to drill into printings for a specific card.
- * @summary List or search functionally distinct cards (one entry per Oracle ID).
- */
-export function useListCardsInfinite<TData = InfiniteData<Awaited<ReturnType<typeof listCards>>, ListCardsParams['skip']>, TError = ProblemDetails>(
- params?: ListCardsParams, options?: { query?:Partial<UseInfiniteQueryOptions<Awaited<ReturnType<typeof listCards>>, TError, TData, QueryKey, ListCardsParams['skip']>>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
- ):  UseInfiniteQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-
-  const queryOptions = getListCardsInfiniteQueryOptions(params,options)
-
-  const query = useInfiniteQuery(queryOptions, queryClient) as  UseInfiniteQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-
-  return withQueryKey(query, queryOptions.queryKey);
-}
-
-
-
-
 
 
 export const getListCardsQueryOptions = <TData = Awaited<ReturnType<typeof listCards>>, TError = ProblemDetails>(params?: ListCardsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listCards>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
@@ -339,6 +188,7 @@ export type ListCardsQueryError = ProblemDetails
  * **Pagination**: `take` 1–100 (default 25), `skip` for paging.
  *
  * Use `GET /cards/{oracleId}/printings` to drill into printings for a specific card.
+ * @deprecated
  * @summary List or search functionally distinct cards (one entry per Oracle ID).
  */
 export function useListCards<TData = Awaited<ReturnType<typeof listCards>>, TError = ProblemDetails>(
@@ -375,6 +225,7 @@ export function useListCards<TData = Awaited<ReturnType<typeof listCards>>, TErr
  * **Pagination**: `take` 1–100 (default 25), `skip` for paging.
  *
  * Use `GET /cards/{oracleId}/printings` to drill into printings for a specific card.
+ * @deprecated
  * @summary List or search functionally distinct cards (one entry per Oracle ID).
  */
 export function useListCards<TData = Awaited<ReturnType<typeof listCards>>, TError = ProblemDetails>(
@@ -411,6 +262,7 @@ export function useListCards<TData = Awaited<ReturnType<typeof listCards>>, TErr
  * **Pagination**: `take` 1–100 (default 25), `skip` for paging.
  *
  * Use `GET /cards/{oracleId}/printings` to drill into printings for a specific card.
+ * @deprecated
  * @summary List or search functionally distinct cards (one entry per Oracle ID).
  */
 export function useListCards<TData = Awaited<ReturnType<typeof listCards>>, TError = ProblemDetails>(
@@ -441,6 +293,7 @@ export function useListCards<TData = Awaited<ReturnType<typeof listCards>>, TErr
  * **Pagination**: `take` 1–100 (default 25), `skip` for paging.
  *
  * Use `GET /cards/{oracleId}/printings` to drill into printings for a specific card.
+ * @deprecated
  * @summary List or search functionally distinct cards (one entry per Oracle ID).
  */
 export function useListCards<TData = Awaited<ReturnType<typeof listCards>>, TError = ProblemDetails>(
@@ -449,6 +302,231 @@ export function useListCards<TData = Awaited<ReturnType<typeof listCards>>, TErr
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getListCardsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getSearchCardsUrl = () => {
+
+
+
+
+  return `/cards`
+}
+
+/**
+ * Same filters, sort and pagination as `GET /cards` (`q`, `set`, `rarity`, `color`, `colors`,
+ * `type`, `cmc`, `cmcMin`, `cmcMax`, `power`, `toughness`, `sort`, `order`, `take`, `skip`),
+ * sent as a JSON body. Every property is optional; all given filters are AND'd together.
+ * Safe and idempotent, like a GET.
+ * @summary Search functionally distinct cards with a structured filter body.
+ */
+export const searchCards = async (searchCardsRequest: SearchCardsRequest, options?: Parameters<typeof apiFetch>[1]): Promise<CardListResponse> => {
+
+  return apiFetch<CardListResponse>(getSearchCardsUrl(),
+  {
+    ...options,
+    method: 'QUERY',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(searchCardsRequest)
+  }
+);}
+
+
+
+
+
+export const getSearchCardsInfiniteQueryKey = (searchCardsRequest?: SearchCardsRequest,) => {
+    return [
+    'infinite', 'QUERY', 'cards', searchCardsRequest
+    ] as const;
+    }
+
+export const getSearchCardsQueryKey = (searchCardsRequest?: SearchCardsRequest,) => {
+    return [
+    'QUERY', 'cards', searchCardsRequest
+    ] as const;
+    }
+
+
+export const getSearchCardsInfiniteQueryOptions = <TData = InfiniteData<Awaited<ReturnType<typeof searchCards>>, SearchCardsRequest['skip']>, TError = ProblemDetails>(searchCardsRequest: SearchCardsRequest, options?: { query?:Partial<UseInfiniteQueryOptions<Awaited<ReturnType<typeof searchCards>>, TError, TData, QueryKey, SearchCardsRequest['skip']>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getSearchCardsInfiniteQueryKey(searchCardsRequest);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof searchCards>>, QueryKey, SearchCardsRequest['skip']> = ({ signal, pageParam }) => searchCards({...searchCardsRequest, 'skip': pageParam ?? searchCardsRequest?.['skip']}, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseInfiniteQueryOptions<Awaited<ReturnType<typeof searchCards>>, TError, TData, QueryKey, SearchCardsRequest['skip']> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type SearchCardsInfiniteQueryResult = NonNullable<Awaited<ReturnType<typeof searchCards>>>
+export type SearchCardsInfiniteQueryError = ProblemDetails
+
+
+/**
+ * Same filters, sort and pagination as `GET /cards` (`q`, `set`, `rarity`, `color`, `colors`,
+ * `type`, `cmc`, `cmcMin`, `cmcMax`, `power`, `toughness`, `sort`, `order`, `take`, `skip`),
+ * sent as a JSON body. Every property is optional; all given filters are AND'd together.
+ * Safe and idempotent, like a GET.
+ * @summary Search functionally distinct cards with a structured filter body.
+ */
+export function useSearchCardsInfinite<TData = InfiniteData<Awaited<ReturnType<typeof searchCards>>, SearchCardsRequest['skip']>, TError = ProblemDetails>(
+ searchCardsRequest: SearchCardsRequest, options: { query:Partial<UseInfiniteQueryOptions<Awaited<ReturnType<typeof searchCards>>, TError, TData, QueryKey, SearchCardsRequest['skip']>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof searchCards>>,
+          TError,
+          Awaited<ReturnType<typeof searchCards>>, QueryKey
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseInfiniteQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Same filters, sort and pagination as `GET /cards` (`q`, `set`, `rarity`, `color`, `colors`,
+ * `type`, `cmc`, `cmcMin`, `cmcMax`, `power`, `toughness`, `sort`, `order`, `take`, `skip`),
+ * sent as a JSON body. Every property is optional; all given filters are AND'd together.
+ * Safe and idempotent, like a GET.
+ * @summary Search functionally distinct cards with a structured filter body.
+ */
+export function useSearchCardsInfinite<TData = InfiniteData<Awaited<ReturnType<typeof searchCards>>, SearchCardsRequest['skip']>, TError = ProblemDetails>(
+ searchCardsRequest: SearchCardsRequest, options?: { query?:Partial<UseInfiniteQueryOptions<Awaited<ReturnType<typeof searchCards>>, TError, TData, QueryKey, SearchCardsRequest['skip']>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof searchCards>>,
+          TError,
+          Awaited<ReturnType<typeof searchCards>>, QueryKey
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseInfiniteQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Same filters, sort and pagination as `GET /cards` (`q`, `set`, `rarity`, `color`, `colors`,
+ * `type`, `cmc`, `cmcMin`, `cmcMax`, `power`, `toughness`, `sort`, `order`, `take`, `skip`),
+ * sent as a JSON body. Every property is optional; all given filters are AND'd together.
+ * Safe and idempotent, like a GET.
+ * @summary Search functionally distinct cards with a structured filter body.
+ */
+export function useSearchCardsInfinite<TData = InfiniteData<Awaited<ReturnType<typeof searchCards>>, SearchCardsRequest['skip']>, TError = ProblemDetails>(
+ searchCardsRequest: SearchCardsRequest, options?: { query?:Partial<UseInfiniteQueryOptions<Awaited<ReturnType<typeof searchCards>>, TError, TData, QueryKey, SearchCardsRequest['skip']>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseInfiniteQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Same filters, sort and pagination as `GET /cards` (`q`, `set`, `rarity`, `color`, `colors`,
+ * `type`, `cmc`, `cmcMin`, `cmcMax`, `power`, `toughness`, `sort`, `order`, `take`, `skip`),
+ * sent as a JSON body. Every property is optional; all given filters are AND'd together.
+ * Safe and idempotent, like a GET.
+ * @summary Search functionally distinct cards with a structured filter body.
+ */
+export function useSearchCardsInfinite<TData = InfiniteData<Awaited<ReturnType<typeof searchCards>>, SearchCardsRequest['skip']>, TError = ProblemDetails>(
+ searchCardsRequest: SearchCardsRequest, options?: { query?:Partial<UseInfiniteQueryOptions<Awaited<ReturnType<typeof searchCards>>, TError, TData, QueryKey, SearchCardsRequest['skip']>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseInfiniteQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getSearchCardsInfiniteQueryOptions(searchCardsRequest,options)
+
+  const query = useInfiniteQuery(queryOptions, queryClient) as  UseInfiniteQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getSearchCardsQueryOptions = <TData = Awaited<ReturnType<typeof searchCards>>, TError = ProblemDetails>(searchCardsRequest: SearchCardsRequest, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchCards>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getSearchCardsQueryKey(searchCardsRequest);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof searchCards>>> = ({ signal }) => searchCards(searchCardsRequest, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof searchCards>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type SearchCardsQueryResult = NonNullable<Awaited<ReturnType<typeof searchCards>>>
+export type SearchCardsQueryError = ProblemDetails
+
+
+/**
+ * Same filters, sort and pagination as `GET /cards` (`q`, `set`, `rarity`, `color`, `colors`,
+ * `type`, `cmc`, `cmcMin`, `cmcMax`, `power`, `toughness`, `sort`, `order`, `take`, `skip`),
+ * sent as a JSON body. Every property is optional; all given filters are AND'd together.
+ * Safe and idempotent, like a GET.
+ * @summary Search functionally distinct cards with a structured filter body.
+ */
+export function useSearchCards<TData = Awaited<ReturnType<typeof searchCards>>, TError = ProblemDetails>(
+ searchCardsRequest: SearchCardsRequest, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchCards>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof searchCards>>,
+          TError,
+          Awaited<ReturnType<typeof searchCards>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Same filters, sort and pagination as `GET /cards` (`q`, `set`, `rarity`, `color`, `colors`,
+ * `type`, `cmc`, `cmcMin`, `cmcMax`, `power`, `toughness`, `sort`, `order`, `take`, `skip`),
+ * sent as a JSON body. Every property is optional; all given filters are AND'd together.
+ * Safe and idempotent, like a GET.
+ * @summary Search functionally distinct cards with a structured filter body.
+ */
+export function useSearchCards<TData = Awaited<ReturnType<typeof searchCards>>, TError = ProblemDetails>(
+ searchCardsRequest: SearchCardsRequest, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchCards>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof searchCards>>,
+          TError,
+          Awaited<ReturnType<typeof searchCards>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Same filters, sort and pagination as `GET /cards` (`q`, `set`, `rarity`, `color`, `colors`,
+ * `type`, `cmc`, `cmcMin`, `cmcMax`, `power`, `toughness`, `sort`, `order`, `take`, `skip`),
+ * sent as a JSON body. Every property is optional; all given filters are AND'd together.
+ * Safe and idempotent, like a GET.
+ * @summary Search functionally distinct cards with a structured filter body.
+ */
+export function useSearchCards<TData = Awaited<ReturnType<typeof searchCards>>, TError = ProblemDetails>(
+ searchCardsRequest: SearchCardsRequest, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchCards>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Same filters, sort and pagination as `GET /cards` (`q`, `set`, `rarity`, `color`, `colors`,
+ * `type`, `cmc`, `cmcMin`, `cmcMax`, `power`, `toughness`, `sort`, `order`, `take`, `skip`),
+ * sent as a JSON body. Every property is optional; all given filters are AND'd together.
+ * Safe and idempotent, like a GET.
+ * @summary Search functionally distinct cards with a structured filter body.
+ */
+export function useSearchCards<TData = Awaited<ReturnType<typeof searchCards>>, TError = ProblemDetails>(
+ searchCardsRequest: SearchCardsRequest, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchCards>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getSearchCardsQueryOptions(searchCardsRequest,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

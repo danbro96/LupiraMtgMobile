@@ -1,4 +1,4 @@
-import type { ListCardsParams } from '../data/api/generated/models';
+import type { SearchCardsRequest } from '../data/api/generated/models';
 
 export const MANA_COLORS = ['W', 'U', 'B', 'R', 'G'] as const;
 export const CARD_TYPES = ['Creature', 'Instant', 'Sorcery', 'Artifact', 'Enchantment', 'Planeswalker', 'Land', 'Battle'] as const;
@@ -54,7 +54,7 @@ export function effectiveSort(option: SortOption, hasQuery: boolean): SortOption
   return option.sort === 'relevance' && !hasQuery ? SORT_OPTIONS[1] : option;
 }
 
-export function toCardParams(q: string, filters: SearchFilters, sort: SortOption): ListCardsParams {
+export function toCardSearch(q: string, filters: SearchFilters, sort: SortOption): SearchCardsRequest {
   const query = q.trim();
   const effective = effectiveSort(sort, !!query);
   return {

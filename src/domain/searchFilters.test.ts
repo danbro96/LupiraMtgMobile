@@ -1,21 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { EMPTY_FILTERS, SORT_OPTIONS, activeFilters, formatCmc, nextCmcRange, toCardParams } from './searchFilters';
+import { EMPTY_FILTERS, SORT_OPTIONS, activeFilters, formatCmc, nextCmcRange, toCardSearch } from './searchFilters';
 
 const [relevance, nameAsc] = SORT_OPTIONS;
 const cmcDesc = SORT_OPTIONS.find(o => o.sort === 'cmc' && o.order === 'desc')!;
 
-describe('toCardParams', () => {
+describe('toCardSearch', () => {
   it('sends only the sort for an empty search', () => {
-    expect(toCardParams('  ', EMPTY_FILTERS, nameAsc)).toEqual({ sort: 'name', order: 'asc' });
+    expect(toCardSearch('  ', EMPTY_FILTERS, nameAsc)).toEqual({ sort: 'name', order: 'asc' });
   });
 
   it('drops relevance without a query and lets the API default to name', () => {
-    expect(toCardParams('', EMPTY_FILTERS, relevance)).toMatchObject({ sort: 'name', order: 'asc' });
-    expect(toCardParams('bolt', EMPTY_FILTERS, relevance)).toMatchObject({ q: 'bolt', sort: undefined, order: undefined });
+    expect(toCardSearch('', EMPTY_FILTERS, relevance)).toMatchObject({ sort: 'name', order: 'asc' });
+    expect(toCardSearch('bolt', EMPTY_FILTERS, relevance)).toMatchObject({ q: 'bolt', sort: undefined, order: undefined });
   });
 
   it('maps every filter', () => {
-    const params = toCardParams('', {
+    const params = toCardSearch('', {
       colors: ['W', 'U'],
       type: 'Creature',
       rarity: 'rare',
@@ -28,7 +28,7 @@ describe('toCardParams', () => {
   });
 
   it('leaves the 7+ end open', () => {
-    const params = toCardParams('', { ...EMPTY_FILTERS, cmc: { min: 5, max: 7 } }, nameAsc);
+    const params = toCardSearch('', { ...EMPTY_FILTERS, cmc: { min: 5, max: 7 } }, nameAsc);
     expect(params.cmcMin).toBe(5);
     expect(params.cmcMax).toBeUndefined();
   });
