@@ -15,13 +15,13 @@ export default defineConfig({
     input: { target: './backend-openapi.json' },
     output: {
       mode: 'tags-split',
-      target: './src/api/generated/api.ts',
-      schemas: './src/api/generated/models',
+      target: './src/data/api/generated/api.ts',
+      schemas: './src/data/api/generated/models',
       client: 'react-query',
       httpClient: 'fetch',
       baseUrl: '',
       override: {
-        mutator: { path: './src/api/mutator.ts', name: 'apiFetch' },
+        mutator: { path: './src/data/api/mutators.ts', name: 'apiFetch' },
         fetch: { includeHttpResponseReturnType: false },
         query: {
           signal: true,
