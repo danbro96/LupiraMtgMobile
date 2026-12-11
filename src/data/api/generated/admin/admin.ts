@@ -189,7 +189,7 @@ export const listSetTypeWeights = async ( options?: Parameters<typeof apiFetch>[
 
 export const getListSetTypeWeightsQueryKey = () => {
     return [
-    `/admin/set-type-weights`
+    'admin','set-type-weights'
     ] as const;
     }
 

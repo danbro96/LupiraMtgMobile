@@ -2,9 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Chip, List, Portal, Text } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useQuery } from '@tanstack/react-query';
-import { listSets } from '../../data/api/generated/sets/sets';
-import type { SetDto } from '../../data/api/generated/models';
+import { useAllSets } from '../../state/sets';
 import { Button } from '@danbro96/lupira-expo-paper/components/Button';
 import { TextField } from '@danbro96/lupira-expo-paper/components/TextField';
 import { ManaSymbol } from '../symbols';
@@ -21,25 +19,8 @@ import {
   type SearchFilters,
 } from '../../domain/searchFilters';
 
-const SET_PAGE = 200;
 const SET_MATCHES = 6;
 const CMC_VALUES = Array.from({ length: CMC_OPEN_END + 1 }, (_, i) => i);
-
-/** Every set, once per session: `/sets` has no name filter, and the whole list is ~1k small rows. */
-function useAllSets() {
-  return useQuery({
-    queryKey: ['sets', 'all'],
-    staleTime: Infinity,
-    queryFn: async ({ signal }) => {
-      const all: SetDto[] = [];
-      while (true) {
-        const page = await listSets({ sort: 'releasedAt', order: 'desc', take: SET_PAGE, skip: all.length }, { signal });
-        all.push(...page.results);
-        if (!page.results.length || all.length >= page.total) return all;
-      }
-    },
-  });
-}
 
 /** Filter controls in the same Portal-and-backdrop sheet shape Cal uses; changes apply live. */
 export function SearchFiltersSheet({

@@ -6,14 +6,17 @@
  * OpenAPI spec version: v1
  */
 import {
+  matchQuery,
   useMutation,
-  useQuery
+  useQuery,
+  useQueryClient
 } from '@tanstack/react-query';
 import type {
   DataTag,
   DefinedInitialDataOptions,
   DefinedUseQueryResult,
   MutationFunction,
+  MutationFunctionContext,
   QueryClient,
   QueryFunction,
   QueryKey,
@@ -23,6 +26,10 @@ import type {
   UseQueryOptions,
   UseQueryResult
 } from '@tanstack/react-query';
+
+import {
+  getListMeCardsQueryKey
+} from '../me/me';
 
 import type {
   AddCardToCollectionRequest,
@@ -113,7 +120,7 @@ export const listCollections = async ( options?: Parameters<typeof apiFetch>[1])
 
 export const getListCollectionsQueryKey = () => {
     return [
-    `/collections`
+    'collections'
     ] as const;
     }
 
@@ -214,7 +221,7 @@ export const createCollection = async (createCollectionRequest: CreateCollection
 export const getCreateCollectionMutationKey = () => ['createCollection'] as const;
 
 export const getCreateCollectionMutationOptions = <TError = ProblemDetails,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCollection>>, TError,CreateCollectionMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+    TContext = unknown>(queryClient: QueryClient, options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCollection>>, TError,CreateCollectionMutationVariables, TContext>, skipInvalidation?: boolean, request?: SecondParameter<typeof apiFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof createCollection>>, TError,CreateCollectionMutationVariables, TContext> => {
 
 const mutationKey = getCreateCollectionMutationKey();
@@ -233,12 +240,17 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
           return  createCollection(data,requestOptions)
         }
 
+  const onSuccess = (data: Awaited<ReturnType<typeof createCollection>>, variables: CreateCollectionMutationVariables, onMutateResult: TContext, context: MutationFunctionContext) => {
+        if (!options?.skipInvalidation) {
+        queryClient.invalidateQueries({ predicate: (query) => [getListCollectionsQueryKey(), getListMeCardsQueryKey()].some((queryKey) => matchQuery({ queryKey }, query)) });
+        }
+        mutationOptions?.onSuccess?.(data, variables, onMutateResult, context);
+      };
 
 
 
 
-
-  return  { mutationFn, ...mutationOptions }}
+  return  { ...mutationOptions, mutationFn, onSuccess }}
 
     export type CreateCollectionMutationResult = NonNullable<Awaited<ReturnType<typeof createCollection>>>
     export type CreateCollectionMutationBody = CreateCollectionRequest
@@ -247,14 +259,15 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     /** @summary Create a new collection. */
 export const useCreateCollection = <TError = ProblemDetails,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCollection>>, TError,CreateCollectionMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCollection>>, TError,CreateCollectionMutationVariables, TContext>, skipInvalidation?: boolean, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof createCollection>>,
         TError,
         CreateCollectionMutationVariables,
         TContext
       > => {
-      return useMutation(getCreateCollectionMutationOptions(options), queryClient);
+      const backupQueryClient = useQueryClient();
+      return useMutation(getCreateCollectionMutationOptions(queryClient ?? backupQueryClient, options), queryClient);
     }
     export const getGetCollectionUrl = (collectionId: string,) => {
 
@@ -284,7 +297,7 @@ export const getCollection = async (collectionId: string, options?: Parameters<t
 
 export const getGetCollectionQueryKey = (collectionId: string,) => {
     return [
-    `/collections/${collectionId}`
+    'collections',collectionId
     ] as const;
     }
 
@@ -386,7 +399,7 @@ export const updateCollection = async (collectionId: string,
 export const getUpdateCollectionMutationKey = () => ['updateCollection'] as const;
 
 export const getUpdateCollectionMutationOptions = <TError = ProblemDetails,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateCollection>>, TError,UpdateCollectionMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+    TContext = unknown>(queryClient: QueryClient, options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateCollection>>, TError,UpdateCollectionMutationVariables, TContext>, skipInvalidation?: boolean, request?: SecondParameter<typeof apiFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof updateCollection>>, TError,UpdateCollectionMutationVariables, TContext> => {
 
 const mutationKey = getUpdateCollectionMutationKey();
@@ -405,12 +418,17 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
           return  updateCollection(collectionId,data,requestOptions)
         }
 
+  const onSuccess = (data: Awaited<ReturnType<typeof updateCollection>>, variables: UpdateCollectionMutationVariables, onMutateResult: TContext, context: MutationFunctionContext) => {
+        if (!options?.skipInvalidation) {
+        queryClient.invalidateQueries({ predicate: (query) => [getListCollectionsQueryKey(), getListMeCardsQueryKey()].some((queryKey) => matchQuery({ queryKey }, query)) });
+        }
+        mutationOptions?.onSuccess?.(data, variables, onMutateResult, context);
+      };
 
 
 
 
-
-  return  { mutationFn, ...mutationOptions }}
+  return  { ...mutationOptions, mutationFn, onSuccess }}
 
     export type UpdateCollectionMutationResult = NonNullable<Awaited<ReturnType<typeof updateCollection>>>
     export type UpdateCollectionMutationBody = RenameCollectionRequest
@@ -419,14 +437,15 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     /** @summary Rename a collection. */
 export const useUpdateCollection = <TError = ProblemDetails,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateCollection>>, TError,UpdateCollectionMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateCollection>>, TError,UpdateCollectionMutationVariables, TContext>, skipInvalidation?: boolean, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof updateCollection>>,
         TError,
         UpdateCollectionMutationVariables,
         TContext
       > => {
-      return useMutation(getUpdateCollectionMutationOptions(options), queryClient);
+      const backupQueryClient = useQueryClient();
+      return useMutation(getUpdateCollectionMutationOptions(queryClient ?? backupQueryClient, options), queryClient);
     }
     export const getDeleteCollectionUrl = (collectionId: string,) => {
 
@@ -457,7 +476,7 @@ export const deleteCollection = async (collectionId: string, options?: Parameter
 export const getDeleteCollectionMutationKey = () => ['deleteCollection'] as const;
 
 export const getDeleteCollectionMutationOptions = <TError = ProblemDetails,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteCollection>>, TError,DeleteCollectionMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+    TContext = unknown>(queryClient: QueryClient, options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteCollection>>, TError,DeleteCollectionMutationVariables, TContext>, skipInvalidation?: boolean, request?: SecondParameter<typeof apiFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof deleteCollection>>, TError,DeleteCollectionMutationVariables, TContext> => {
 
 const mutationKey = getDeleteCollectionMutationKey();
@@ -476,12 +495,17 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
           return  deleteCollection(collectionId,requestOptions)
         }
 
+  const onSuccess = (data: Awaited<ReturnType<typeof deleteCollection>>, variables: DeleteCollectionMutationVariables, onMutateResult: TContext, context: MutationFunctionContext) => {
+        if (!options?.skipInvalidation) {
+        queryClient.invalidateQueries({ predicate: (query) => [getListCollectionsQueryKey(), getListMeCardsQueryKey()].some((queryKey) => matchQuery({ queryKey }, query)) });
+        }
+        mutationOptions?.onSuccess?.(data, variables, onMutateResult, context);
+      };
 
 
 
 
-
-  return  { mutationFn, ...mutationOptions }}
+  return  { ...mutationOptions, mutationFn, onSuccess }}
 
     export type DeleteCollectionMutationResult = NonNullable<Awaited<ReturnType<typeof deleteCollection>>>
 
@@ -490,14 +514,15 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     /** @summary Soft-delete a collection. */
 export const useDeleteCollection = <TError = ProblemDetails,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteCollection>>, TError,DeleteCollectionMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteCollection>>, TError,DeleteCollectionMutationVariables, TContext>, skipInvalidation?: boolean, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof deleteCollection>>,
         TError,
         DeleteCollectionMutationVariables,
         TContext
       > => {
-      return useMutation(getDeleteCollectionMutationOptions(options), queryClient);
+      const backupQueryClient = useQueryClient();
+      return useMutation(getDeleteCollectionMutationOptions(queryClient ?? backupQueryClient, options), queryClient);
     }
     export const getListCollectionCardsUrl = (collectionId: string,
     params?: ListCollectionCardsParams,) => {
@@ -539,7 +564,7 @@ export const listCollectionCards = async (collectionId: string,
 export const getListCollectionCardsQueryKey = (collectionId: string,
     params?: ListCollectionCardsParams,) => {
     return [
-    `/collections/${collectionId}/cards`, ...(params ? [params] : [])
+    'collections',collectionId,'cards', ...(params ? [params] : [])
     ] as const;
     }
 
@@ -662,7 +687,7 @@ export const createCollectionCard = async (collectionId: string,
 export const getCreateCollectionCardMutationKey = () => ['createCollectionCard'] as const;
 
 export const getCreateCollectionCardMutationOptions = <TError = ProblemDetails,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCollectionCard>>, TError,CreateCollectionCardMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+    TContext = unknown>(queryClient: QueryClient, options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCollectionCard>>, TError,CreateCollectionCardMutationVariables, TContext>, skipInvalidation?: boolean, request?: SecondParameter<typeof apiFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof createCollectionCard>>, TError,CreateCollectionCardMutationVariables, TContext> => {
 
 const mutationKey = getCreateCollectionCardMutationKey();
@@ -681,12 +706,17 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
           return  createCollectionCard(collectionId,data,requestOptions)
         }
 
+  const onSuccess = (data: Awaited<ReturnType<typeof createCollectionCard>>, variables: CreateCollectionCardMutationVariables, onMutateResult: TContext, context: MutationFunctionContext) => {
+        if (!options?.skipInvalidation) {
+        queryClient.invalidateQueries({ predicate: (query) => [getListCollectionsQueryKey(), getListMeCardsQueryKey()].some((queryKey) => matchQuery({ queryKey }, query)) });
+        }
+        mutationOptions?.onSuccess?.(data, variables, onMutateResult, context);
+      };
 
 
 
 
-
-  return  { mutationFn, ...mutationOptions }}
+  return  { ...mutationOptions, mutationFn, onSuccess }}
 
     export type CreateCollectionCardMutationResult = NonNullable<Awaited<ReturnType<typeof createCollectionCard>>>
     export type CreateCollectionCardMutationBody = AddCardToCollectionRequest
@@ -695,14 +725,15 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     /** @summary Add a card to a collection (manual, no scan). */
 export const useCreateCollectionCard = <TError = ProblemDetails,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCollectionCard>>, TError,CreateCollectionCardMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCollectionCard>>, TError,CreateCollectionCardMutationVariables, TContext>, skipInvalidation?: boolean, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof createCollectionCard>>,
         TError,
         CreateCollectionCardMutationVariables,
         TContext
       > => {
-      return useMutation(getCreateCollectionCardMutationOptions(options), queryClient);
+      const backupQueryClient = useQueryClient();
+      return useMutation(getCreateCollectionCardMutationOptions(queryClient ?? backupQueryClient, options), queryClient);
     }
     export const getDeleteCollectionCardUrl = (collectionId: string,
     instanceId: string,) => {
@@ -735,7 +766,7 @@ export const deleteCollectionCard = async (collectionId: string,
 export const getDeleteCollectionCardMutationKey = () => ['deleteCollectionCard'] as const;
 
 export const getDeleteCollectionCardMutationOptions = <TError = ProblemDetails,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteCollectionCard>>, TError,DeleteCollectionCardMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+    TContext = unknown>(queryClient: QueryClient, options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteCollectionCard>>, TError,DeleteCollectionCardMutationVariables, TContext>, skipInvalidation?: boolean, request?: SecondParameter<typeof apiFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof deleteCollectionCard>>, TError,DeleteCollectionCardMutationVariables, TContext> => {
 
 const mutationKey = getDeleteCollectionCardMutationKey();
@@ -754,12 +785,17 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
           return  deleteCollectionCard(collectionId,instanceId,requestOptions)
         }
 
+  const onSuccess = (data: Awaited<ReturnType<typeof deleteCollectionCard>>, variables: DeleteCollectionCardMutationVariables, onMutateResult: TContext, context: MutationFunctionContext) => {
+        if (!options?.skipInvalidation) {
+        queryClient.invalidateQueries({ predicate: (query) => [getListCollectionsQueryKey(), getListMeCardsQueryKey()].some((queryKey) => matchQuery({ queryKey }, query)) });
+        }
+        mutationOptions?.onSuccess?.(data, variables, onMutateResult, context);
+      };
 
 
 
 
-
-  return  { mutationFn, ...mutationOptions }}
+  return  { ...mutationOptions, mutationFn, onSuccess }}
 
     export type DeleteCollectionCardMutationResult = NonNullable<Awaited<ReturnType<typeof deleteCollectionCard>>>
 
@@ -768,14 +804,15 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     /** @summary Remove a card from a collection. */
 export const useDeleteCollectionCard = <TError = ProblemDetails,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteCollectionCard>>, TError,DeleteCollectionCardMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteCollectionCard>>, TError,DeleteCollectionCardMutationVariables, TContext>, skipInvalidation?: boolean, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof deleteCollectionCard>>,
         TError,
         DeleteCollectionCardMutationVariables,
         TContext
       > => {
-      return useMutation(getDeleteCollectionCardMutationOptions(options), queryClient);
+      const backupQueryClient = useQueryClient();
+      return useMutation(getDeleteCollectionCardMutationOptions(queryClient ?? backupQueryClient, options), queryClient);
     }
     export const getMoveCardUrl = (collectionId: string,
     instanceId: string,) => {
@@ -809,7 +846,7 @@ export const moveCard = async (collectionId: string,
 export const getMoveCardMutationKey = () => ['moveCard'] as const;
 
 export const getMoveCardMutationOptions = <TError = ProblemDetails,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof moveCard>>, TError,MoveCardMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+    TContext = unknown>(queryClient: QueryClient, options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof moveCard>>, TError,MoveCardMutationVariables, TContext>, skipInvalidation?: boolean, request?: SecondParameter<typeof apiFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof moveCard>>, TError,MoveCardMutationVariables, TContext> => {
 
 const mutationKey = getMoveCardMutationKey();
@@ -828,12 +865,17 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
           return  moveCard(collectionId,instanceId,data,requestOptions)
         }
 
+  const onSuccess = (data: Awaited<ReturnType<typeof moveCard>>, variables: MoveCardMutationVariables, onMutateResult: TContext, context: MutationFunctionContext) => {
+        if (!options?.skipInvalidation) {
+        queryClient.invalidateQueries({ predicate: (query) => [getListCollectionsQueryKey(), getListMeCardsQueryKey()].some((queryKey) => matchQuery({ queryKey }, query)) });
+        }
+        mutationOptions?.onSuccess?.(data, variables, onMutateResult, context);
+      };
 
 
 
 
-
-  return  { mutationFn, ...mutationOptions }}
+  return  { ...mutationOptions, mutationFn, onSuccess }}
 
     export type MoveCardMutationResult = NonNullable<Awaited<ReturnType<typeof moveCard>>>
     export type MoveCardMutationBody = MoveCardRequest
@@ -842,14 +884,15 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     /** @summary Move a card to another collection. */
 export const useMoveCard = <TError = ProblemDetails,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof moveCard>>, TError,MoveCardMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof moveCard>>, TError,MoveCardMutationVariables, TContext>, skipInvalidation?: boolean, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof moveCard>>,
         TError,
         MoveCardMutationVariables,
         TContext
       > => {
-      return useMutation(getMoveCardMutationOptions(options), queryClient);
+      const backupQueryClient = useQueryClient();
+      return useMutation(getMoveCardMutationOptions(queryClient ?? backupQueryClient, options), queryClient);
     }
     export const getBulkAddCardsUrl = (collectionId: string,) => {
 
@@ -886,7 +929,7 @@ export const bulkAddCards = async (collectionId: string,
 export const getBulkAddCardsMutationKey = () => ['bulkAddCards'] as const;
 
 export const getBulkAddCardsMutationOptions = <TError = ProblemDetails,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof bulkAddCards>>, TError,BulkAddCardsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+    TContext = unknown>(queryClient: QueryClient, options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof bulkAddCards>>, TError,BulkAddCardsMutationVariables, TContext>, skipInvalidation?: boolean, request?: SecondParameter<typeof apiFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof bulkAddCards>>, TError,BulkAddCardsMutationVariables, TContext> => {
 
 const mutationKey = getBulkAddCardsMutationKey();
@@ -905,12 +948,17 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
           return  bulkAddCards(collectionId,data,requestOptions)
         }
 
+  const onSuccess = (data: Awaited<ReturnType<typeof bulkAddCards>>, variables: BulkAddCardsMutationVariables, onMutateResult: TContext, context: MutationFunctionContext) => {
+        if (!options?.skipInvalidation) {
+        queryClient.invalidateQueries({ predicate: (query) => [getListCollectionsQueryKey(), getListMeCardsQueryKey()].some((queryKey) => matchQuery({ queryKey }, query)) });
+        }
+        mutationOptions?.onSuccess?.(data, variables, onMutateResult, context);
+      };
 
 
 
 
-
-  return  { mutationFn, ...mutationOptions }}
+  return  { ...mutationOptions, mutationFn, onSuccess }}
 
     export type BulkAddCardsMutationResult = NonNullable<Awaited<ReturnType<typeof bulkAddCards>>>
     export type BulkAddCardsMutationBody = BulkAddCardsRequest
@@ -926,14 +974,15 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
  * @summary Add many cards to a collection in one call.
  */
 export const useBulkAddCards = <TError = ProblemDetails,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof bulkAddCards>>, TError,BulkAddCardsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof bulkAddCards>>, TError,BulkAddCardsMutationVariables, TContext>, skipInvalidation?: boolean, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof bulkAddCards>>,
         TError,
         BulkAddCardsMutationVariables,
         TContext
       > => {
-      return useMutation(getBulkAddCardsMutationOptions(options), queryClient);
+      const backupQueryClient = useQueryClient();
+      return useMutation(getBulkAddCardsMutationOptions(queryClient ?? backupQueryClient, options), queryClient);
     }
     export const getBulkRemoveCardsUrl = (collectionId: string,) => {
 
@@ -967,7 +1016,7 @@ export const bulkRemoveCards = async (collectionId: string,
 export const getBulkRemoveCardsMutationKey = () => ['bulkRemoveCards'] as const;
 
 export const getBulkRemoveCardsMutationOptions = <TError = ProblemDetails,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof bulkRemoveCards>>, TError,BulkRemoveCardsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+    TContext = unknown>(queryClient: QueryClient, options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof bulkRemoveCards>>, TError,BulkRemoveCardsMutationVariables, TContext>, skipInvalidation?: boolean, request?: SecondParameter<typeof apiFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof bulkRemoveCards>>, TError,BulkRemoveCardsMutationVariables, TContext> => {
 
 const mutationKey = getBulkRemoveCardsMutationKey();
@@ -986,12 +1035,17 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
           return  bulkRemoveCards(collectionId,data,requestOptions)
         }
 
+  const onSuccess = (data: Awaited<ReturnType<typeof bulkRemoveCards>>, variables: BulkRemoveCardsMutationVariables, onMutateResult: TContext, context: MutationFunctionContext) => {
+        if (!options?.skipInvalidation) {
+        queryClient.invalidateQueries({ predicate: (query) => [getListCollectionsQueryKey(), getListMeCardsQueryKey()].some((queryKey) => matchQuery({ queryKey }, query)) });
+        }
+        mutationOptions?.onSuccess?.(data, variables, onMutateResult, context);
+      };
 
 
 
 
-
-  return  { mutationFn, ...mutationOptions }}
+  return  { ...mutationOptions, mutationFn, onSuccess }}
 
     export type BulkRemoveCardsMutationResult = NonNullable<Awaited<ReturnType<typeof bulkRemoveCards>>>
     export type BulkRemoveCardsMutationBody = BulkRemoveCardsRequest
@@ -1004,14 +1058,15 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
  * @summary Remove many cards from a collection in one call.
  */
 export const useBulkRemoveCards = <TError = ProblemDetails,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof bulkRemoveCards>>, TError,BulkRemoveCardsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof bulkRemoveCards>>, TError,BulkRemoveCardsMutationVariables, TContext>, skipInvalidation?: boolean, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof bulkRemoveCards>>,
         TError,
         BulkRemoveCardsMutationVariables,
         TContext
       > => {
-      return useMutation(getBulkRemoveCardsMutationOptions(options), queryClient);
+      const backupQueryClient = useQueryClient();
+      return useMutation(getBulkRemoveCardsMutationOptions(queryClient ?? backupQueryClient, options), queryClient);
     }
     export const getBulkMoveCardsUrl = (collectionId: string,) => {
 
@@ -1046,7 +1101,7 @@ export const bulkMoveCards = async (collectionId: string,
 export const getBulkMoveCardsMutationKey = () => ['bulkMoveCards'] as const;
 
 export const getBulkMoveCardsMutationOptions = <TError = ProblemDetails,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof bulkMoveCards>>, TError,BulkMoveCardsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+    TContext = unknown>(queryClient: QueryClient, options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof bulkMoveCards>>, TError,BulkMoveCardsMutationVariables, TContext>, skipInvalidation?: boolean, request?: SecondParameter<typeof apiFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof bulkMoveCards>>, TError,BulkMoveCardsMutationVariables, TContext> => {
 
 const mutationKey = getBulkMoveCardsMutationKey();
@@ -1065,12 +1120,17 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
           return  bulkMoveCards(collectionId,data,requestOptions)
         }
 
+  const onSuccess = (data: Awaited<ReturnType<typeof bulkMoveCards>>, variables: BulkMoveCardsMutationVariables, onMutateResult: TContext, context: MutationFunctionContext) => {
+        if (!options?.skipInvalidation) {
+        queryClient.invalidateQueries({ predicate: (query) => [getListCollectionsQueryKey(), getListMeCardsQueryKey()].some((queryKey) => matchQuery({ queryKey }, query)) });
+        }
+        mutationOptions?.onSuccess?.(data, variables, onMutateResult, context);
+      };
 
 
 
 
-
-  return  { mutationFn, ...mutationOptions }}
+  return  { ...mutationOptions, mutationFn, onSuccess }}
 
     export type BulkMoveCardsMutationResult = NonNullable<Awaited<ReturnType<typeof bulkMoveCards>>>
     export type BulkMoveCardsMutationBody = BulkMoveCardsRequest
@@ -1084,12 +1144,13 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
  * @summary Move many cards to another collection in one call.
  */
 export const useBulkMoveCards = <TError = ProblemDetails,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof bulkMoveCards>>, TError,BulkMoveCardsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof bulkMoveCards>>, TError,BulkMoveCardsMutationVariables, TContext>, skipInvalidation?: boolean, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof bulkMoveCards>>,
         TError,
         BulkMoveCardsMutationVariables,
         TContext
       > => {
-      return useMutation(getBulkMoveCardsMutationOptions(options), queryClient);
+      const backupQueryClient = useQueryClient();
+      return useMutation(getBulkMoveCardsMutationOptions(queryClient ?? backupQueryClient, options), queryClient);
     }

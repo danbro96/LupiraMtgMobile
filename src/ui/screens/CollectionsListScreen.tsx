@@ -2,14 +2,10 @@ import React, { useState } from 'react';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { ActivityIndicator, Text } from 'react-native-paper';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { CompositeNavigationProp, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import {
-  listCollections,
-  createCollection,
-} from '../../data/api/generated/collections/collections';
+import { useCreateCollection, useListCollections } from '../../data/api/generated/collections/collections';
 import type {
   CollectionDto,
 } from '../../data/api/generated/models';
@@ -30,24 +26,18 @@ type Nav = CompositeNavigationProp<BottomTabNavigationProp<MtgTabParamList, 'Col
 
 export function CollectionsListScreen() {
   const navigation = useNavigation<Nav>();
-  const queryClient = useQueryClient();
   const [newName, setNewName] = useState('');
   const c = useColors();
   const online = useOnline();
   const styles = makeStyles(c);
 
-  const collections = useQuery({
-    queryKey: ['collections'],
-    queryFn: () => listCollections(),
-  });
+  const collections = useListCollections();
 
-  const create = useMutation<CollectionDto, Error, string>({
-    mutationFn: (name: string) => createCollection({ name }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['collections'] });
-      setNewName('');
+  const create = useCreateCollection({
+    mutation: {
+      onSuccess: () => setNewName(''),
+      onError: e => toastError(`Create failed: ${messageOf(e)}`),
     },
-    onError: (e: Error) => toastError(`Create failed: ${e.message}`),
   });
 
   return (
@@ -62,7 +52,7 @@ export function CollectionsListScreen() {
         />
         <Button
           title="Create"
-          onPress={() => create.mutate(newName.trim())}
+          onPress={() => create.mutate({ data: { name: newName.trim() } })}
           disabled={!newName.trim()}
           loading={create.isPending}
           style={styles.createButton}

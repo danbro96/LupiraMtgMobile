@@ -3,14 +3,18 @@ import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { ActivityIndicator, Searchbar, Text } from 'react-native-paper';
 import { Image } from 'expo-image';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { keepPreviousData, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { keepPreviousData } from '@tanstack/react-query';
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { listCards, useListPrintings } from '../../data/api/generated/cards/cards';
+import { useListCards, useListPrintings } from '../../data/api/generated/cards/cards';
 import type { CardDto, CardPrintingDto } from '../../data/api/generated/models';
 import { RootStackParamList } from '../navigation/types';
-import { useCurrentSelection } from '../../state/useCurrentSelection';
-import { addEntry, DEFAULT_ATTRIBUTES, replaceEntries } from '../../state/selectionEdits';
+import {
+  addToSelection,
+  DEFAULT_ATTRIBUTES,
+  ensureCurrentSelection,
+  replaceInSelection,
+} from '../../state/selection';
 import { cardSurface, radii, spacing, useColors, type Palette } from '../theme';
 import { ICONS } from '../icons';
 import { CARD_IMAGE_ASPECT } from '../../domain/cardImage';
@@ -24,8 +28,6 @@ type Nav = NativeStackNavigationProp<RootStackParamList, 'PrintingPicker'>;
 type Route = RouteProp<RootStackParamList, 'PrintingPicker'>;
 type Styles = ReturnType<typeof makeStyles>;
 
-/** Scryfall `normal` images are 488×680. */
-
 /**
  * Manual match: search by name → pick the exact printing. Adds it to the selection, or swaps it in for
  * `replaceInstanceIds` (change printing). With `captureId`, hands the result back to the scan gallery.
@@ -35,8 +37,6 @@ export function PrintingPickerScreen() {
   const { params } = useRoute<Route>();
   const c = useColors();
   const styles = makeStyles(c);
-  const queryClient = useQueryClient();
-  const { ensure } = useCurrentSelection();
 
   const [oracleId, setOracleId] = useState<string | null>(params.oracleId ?? null);
   const [query, setQuery] = useState(params.query ?? '');
@@ -47,17 +47,15 @@ export function PrintingPickerScreen() {
     navigation.setOptions({ title: oracleId ? 'Pick printing' : 'Find card' });
   }, [navigation, oracleId]);
 
-  const cards = useQuery({
-    queryKey: ['cards', 'picker', debounced],
-    queryFn: ({ signal }) => listCards({ q: debounced.trim(), take: 30 }, { signal }),
-    enabled: !oracleId && debounced.trim().length > 1,
-    placeholderData: keepPreviousData,
-  });
+  const cards = useListCards(
+    { q: debounced.trim(), take: 30 },
+    { query: { enabled: !oracleId && debounced.trim().length > 1, placeholderData: keepPreviousData } },
+  );
   const printings = useListPrintings(oracleId ?? '', { query: { enabled: !!oracleId } });
 
   const pick = async (printing: CardPrintingDto) => {
     if (saving) return;
-    await pickPrinting(printing, { params, ensure, queryClient, navigation, setSaving });
+    await pickPrinting(printing, { params, navigation, setSaving });
   };
 
   if (oracleId) {
@@ -126,30 +124,25 @@ async function pickPrinting(
   printing: CardPrintingDto,
   {
     params,
-    ensure,
-    queryClient,
     navigation,
     setSaving,
   }: {
     params: Route['params'];
-    ensure: () => Promise<string>;
-    queryClient: QueryClient;
     navigation: Nav;
     setSaving: (saving: boolean) => void;
   },
 ) {
   setSaving(true);
   try {
-    const selectionId = await ensure();
+    const selectionId = await ensureCurrentSelection();
     const attrs = {
       isFoil: params.isFoil ?? DEFAULT_ATTRIBUTES.isFoil,
       condition: params.condition ?? DEFAULT_ATTRIBUTES.condition,
       language: params.language ?? DEFAULT_ATTRIBUTES.language,
     };
     const instanceIds = params.replaceInstanceIds?.length
-      ? await replaceEntries(selectionId, params.replaceInstanceIds, printing.id, attrs)
-      : [(await addEntry(selectionId, printing.id, attrs, { allowDuplicate: true })).instanceId];
-    await queryClient.invalidateQueries({ queryKey: ['selection'] });
+      ? await replaceInSelection(selectionId, params.replaceInstanceIds, printing.id, attrs)
+      : [(await addToSelection(selectionId, printing.id, attrs, { allowDuplicate: true })).instanceId];
     hapticSuccess();
     if (params.captureId) {
       navigation.popTo('Tabs', {

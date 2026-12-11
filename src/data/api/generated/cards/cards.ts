@@ -6,16 +6,21 @@
  * OpenAPI spec version: v1
  */
 import {
+  useInfiniteQuery,
   useQuery
 } from '@tanstack/react-query';
 import type {
   DataTag,
   DefinedInitialDataOptions,
+  DefinedUseInfiniteQueryResult,
   DefinedUseQueryResult,
+  InfiniteData,
   QueryClient,
   QueryFunction,
   QueryKey,
   UndefinedInitialDataOptions,
+  UseInfiniteQueryOptions,
+  UseInfiniteQueryResult,
   UseQueryOptions,
   UseQueryResult
 } from '@tanstack/react-query';
@@ -108,11 +113,184 @@ export const listCards = async (params?: ListCardsParams, options?: Parameters<t
 
 
 
-export const getListCardsQueryKey = (params?: ListCardsParams,) => {
+export const getListCardsInfiniteQueryKey = (params?: ListCardsParams,) => {
     return [
-    `/cards`, ...(params ? [params] : [])
+    'infinite', 'cards', ...(params ? [params] : [])
     ] as const;
     }
+
+export const getListCardsQueryKey = (params?: ListCardsParams,) => {
+    return [
+    'cards', ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListCardsInfiniteQueryOptions = <TData = InfiniteData<Awaited<ReturnType<typeof listCards>>, ListCardsParams['skip']>, TError = ProblemDetails>(params?: ListCardsParams, options?: { query?:Partial<UseInfiniteQueryOptions<Awaited<ReturnType<typeof listCards>>, TError, TData, QueryKey, ListCardsParams['skip']>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListCardsInfiniteQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listCards>>, QueryKey, ListCardsParams['skip']> = ({ signal, pageParam }) => listCards({...params, 'skip': pageParam ?? params?.['skip']}, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseInfiniteQueryOptions<Awaited<ReturnType<typeof listCards>>, TError, TData, QueryKey, ListCardsParams['skip']> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListCardsInfiniteQueryResult = NonNullable<Awaited<ReturnType<typeof listCards>>>
+export type ListCardsInfiniteQueryError = ProblemDetails
+
+
+/**
+ * Returns one row per Oracle ID — i.e. functionally distinct cards. Each row carries
+ * oracle-level fields (name, type line, oracle text, color identity, mana cost, CMC)
+ * plus a representative thumbnail picked deterministically (English, latest non-foil
+ * printing with an image).
+ *
+ * **Filters** (all optional, AND'd together):
+ * - `q` — fuzzy match on card name (Postgres `pg_trgm`).
+ * - `set` — keep only cards with a printing in this set code (e.g. `m21`).
+ * - `rarity` — `common|uncommon|rare|mythic|special`.
+ * - `color` — single color identity letter (`W|U|B|R|G`).
+ * - `colors` — comma-separated multi-color identity (AND), e.g. `colors=W,U` keeps
+ *   only cards whose color identity contains every listed letter.
+ * - `type` — fuzzy match on the recomposed type line (e.g. `type=goblin warrior`).
+ * - `cmc` — exact converted mana cost.
+ * - `cmcMin` / `cmcMax` — CMC range bounds (inclusive).
+ * - `power` / `toughness` — exact match (strings, since `*` and `1+1` are valid).
+ *
+ * **Sort**: `sort=name|cmc|releasedAt|rarity|relevance`. Defaults to `relevance` when
+ * `q` is provided, otherwise `name`. `order=asc|desc` (relevance is always best-first).
+ *
+ * **Pagination**: `take` 1–100 (default 25), `skip` for paging.
+ *
+ * Use `GET /cards/{oracleId}/printings` to drill into printings for a specific card.
+ * @summary List or search functionally distinct cards (one entry per Oracle ID).
+ */
+export function useListCardsInfinite<TData = InfiniteData<Awaited<ReturnType<typeof listCards>>, ListCardsParams['skip']>, TError = ProblemDetails>(
+ params: undefined |  ListCardsParams, options: { query:Partial<UseInfiniteQueryOptions<Awaited<ReturnType<typeof listCards>>, TError, TData, QueryKey, ListCardsParams['skip']>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listCards>>,
+          TError,
+          Awaited<ReturnType<typeof listCards>>, QueryKey
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseInfiniteQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Returns one row per Oracle ID — i.e. functionally distinct cards. Each row carries
+ * oracle-level fields (name, type line, oracle text, color identity, mana cost, CMC)
+ * plus a representative thumbnail picked deterministically (English, latest non-foil
+ * printing with an image).
+ *
+ * **Filters** (all optional, AND'd together):
+ * - `q` — fuzzy match on card name (Postgres `pg_trgm`).
+ * - `set` — keep only cards with a printing in this set code (e.g. `m21`).
+ * - `rarity` — `common|uncommon|rare|mythic|special`.
+ * - `color` — single color identity letter (`W|U|B|R|G`).
+ * - `colors` — comma-separated multi-color identity (AND), e.g. `colors=W,U` keeps
+ *   only cards whose color identity contains every listed letter.
+ * - `type` — fuzzy match on the recomposed type line (e.g. `type=goblin warrior`).
+ * - `cmc` — exact converted mana cost.
+ * - `cmcMin` / `cmcMax` — CMC range bounds (inclusive).
+ * - `power` / `toughness` — exact match (strings, since `*` and `1+1` are valid).
+ *
+ * **Sort**: `sort=name|cmc|releasedAt|rarity|relevance`. Defaults to `relevance` when
+ * `q` is provided, otherwise `name`. `order=asc|desc` (relevance is always best-first).
+ *
+ * **Pagination**: `take` 1–100 (default 25), `skip` for paging.
+ *
+ * Use `GET /cards/{oracleId}/printings` to drill into printings for a specific card.
+ * @summary List or search functionally distinct cards (one entry per Oracle ID).
+ */
+export function useListCardsInfinite<TData = InfiniteData<Awaited<ReturnType<typeof listCards>>, ListCardsParams['skip']>, TError = ProblemDetails>(
+ params?: ListCardsParams, options?: { query?:Partial<UseInfiniteQueryOptions<Awaited<ReturnType<typeof listCards>>, TError, TData, QueryKey, ListCardsParams['skip']>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listCards>>,
+          TError,
+          Awaited<ReturnType<typeof listCards>>, QueryKey
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseInfiniteQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Returns one row per Oracle ID — i.e. functionally distinct cards. Each row carries
+ * oracle-level fields (name, type line, oracle text, color identity, mana cost, CMC)
+ * plus a representative thumbnail picked deterministically (English, latest non-foil
+ * printing with an image).
+ *
+ * **Filters** (all optional, AND'd together):
+ * - `q` — fuzzy match on card name (Postgres `pg_trgm`).
+ * - `set` — keep only cards with a printing in this set code (e.g. `m21`).
+ * - `rarity` — `common|uncommon|rare|mythic|special`.
+ * - `color` — single color identity letter (`W|U|B|R|G`).
+ * - `colors` — comma-separated multi-color identity (AND), e.g. `colors=W,U` keeps
+ *   only cards whose color identity contains every listed letter.
+ * - `type` — fuzzy match on the recomposed type line (e.g. `type=goblin warrior`).
+ * - `cmc` — exact converted mana cost.
+ * - `cmcMin` / `cmcMax` — CMC range bounds (inclusive).
+ * - `power` / `toughness` — exact match (strings, since `*` and `1+1` are valid).
+ *
+ * **Sort**: `sort=name|cmc|releasedAt|rarity|relevance`. Defaults to `relevance` when
+ * `q` is provided, otherwise `name`. `order=asc|desc` (relevance is always best-first).
+ *
+ * **Pagination**: `take` 1–100 (default 25), `skip` for paging.
+ *
+ * Use `GET /cards/{oracleId}/printings` to drill into printings for a specific card.
+ * @summary List or search functionally distinct cards (one entry per Oracle ID).
+ */
+export function useListCardsInfinite<TData = InfiniteData<Awaited<ReturnType<typeof listCards>>, ListCardsParams['skip']>, TError = ProblemDetails>(
+ params?: ListCardsParams, options?: { query?:Partial<UseInfiniteQueryOptions<Awaited<ReturnType<typeof listCards>>, TError, TData, QueryKey, ListCardsParams['skip']>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseInfiniteQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Returns one row per Oracle ID — i.e. functionally distinct cards. Each row carries
+ * oracle-level fields (name, type line, oracle text, color identity, mana cost, CMC)
+ * plus a representative thumbnail picked deterministically (English, latest non-foil
+ * printing with an image).
+ *
+ * **Filters** (all optional, AND'd together):
+ * - `q` — fuzzy match on card name (Postgres `pg_trgm`).
+ * - `set` — keep only cards with a printing in this set code (e.g. `m21`).
+ * - `rarity` — `common|uncommon|rare|mythic|special`.
+ * - `color` — single color identity letter (`W|U|B|R|G`).
+ * - `colors` — comma-separated multi-color identity (AND), e.g. `colors=W,U` keeps
+ *   only cards whose color identity contains every listed letter.
+ * - `type` — fuzzy match on the recomposed type line (e.g. `type=goblin warrior`).
+ * - `cmc` — exact converted mana cost.
+ * - `cmcMin` / `cmcMax` — CMC range bounds (inclusive).
+ * - `power` / `toughness` — exact match (strings, since `*` and `1+1` are valid).
+ *
+ * **Sort**: `sort=name|cmc|releasedAt|rarity|relevance`. Defaults to `relevance` when
+ * `q` is provided, otherwise `name`. `order=asc|desc` (relevance is always best-first).
+ *
+ * **Pagination**: `take` 1–100 (default 25), `skip` for paging.
+ *
+ * Use `GET /cards/{oracleId}/printings` to drill into printings for a specific card.
+ * @summary List or search functionally distinct cards (one entry per Oracle ID).
+ */
+export function useListCardsInfinite<TData = InfiniteData<Awaited<ReturnType<typeof listCards>>, ListCardsParams['skip']>, TError = ProblemDetails>(
+ params?: ListCardsParams, options?: { query?:Partial<UseInfiniteQueryOptions<Awaited<ReturnType<typeof listCards>>, TError, TData, QueryKey, ListCardsParams['skip']>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseInfiniteQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListCardsInfiniteQueryOptions(params,options)
+
+  const query = useInfiniteQuery(queryOptions, queryClient) as  UseInfiniteQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
 
 
 export const getListCardsQueryOptions = <TData = Awaited<ReturnType<typeof listCards>>, TError = ProblemDetails>(params?: ListCardsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listCards>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
@@ -313,7 +491,7 @@ export const getCard = async (oracleId: string, options?: Parameters<typeof apiF
 
 export const getGetCardQueryKey = (oracleId: string,) => {
     return [
-    `/cards/${oracleId}`
+    'cards',oracleId
     ] as const;
     }
 
@@ -435,7 +613,7 @@ export const listPrintings = async (oracleId: string, options?: Parameters<typeo
 
 export const getListPrintingsQueryKey = (oracleId: string,) => {
     return [
-    `/cards/${oracleId}/printings`
+    'cards',oracleId,'printings'
     ] as const;
     }
 
@@ -558,7 +736,7 @@ export const getPrinting = async (oracleId: string,
 export const getGetPrintingQueryKey = (oracleId: string,
     printingId: string,) => {
     return [
-    `/cards/${oracleId}/printings/${printingId}`
+    'cards',oracleId,'printings',printingId
     ] as const;
     }
 
@@ -704,7 +882,7 @@ export const getListPricesQueryKey = (oracleId: string,
     printingId: string,
     params?: ListPricesParams,) => {
     return [
-    `/cards/${oracleId}/printings/${printingId}/prices`, ...(params ? [params] : [])
+    'cards',oracleId,'printings',printingId,'prices', ...(params ? [params] : [])
     ] as const;
     }
 

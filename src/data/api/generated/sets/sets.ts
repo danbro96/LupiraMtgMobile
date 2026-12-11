@@ -92,7 +92,7 @@ export const listSets = async (params?: ListSetsParams, options?: Parameters<typ
 
 export const getListSetsQueryKey = (params?: ListSetsParams,) => {
     return [
-    `/sets`, ...(params ? [params] : [])
+    'sets', ...(params ? [params] : [])
     ] as const;
     }
 
@@ -233,7 +233,7 @@ export const getSet = async (code: string, options?: Parameters<typeof apiFetch>
 
 export const getGetSetQueryKey = (code: string,) => {
     return [
-    `/sets/${code}`
+    'sets',code
     ] as const;
     }
 

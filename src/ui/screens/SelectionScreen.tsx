@@ -2,14 +2,17 @@ import React, { useMemo, useState } from 'react';
 import { FlatList, Image, Pressable, StyleSheet, View } from 'react-native';
 import { ActivityIndicator, Button as PaperButton, Text } from 'react-native-paper';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { listCollections } from '../../data/api/generated/collections/collections';
+import { useListCollections } from '../../data/api/generated/collections/collections';
 import { useSelection } from '../../state/selection-store';
-import { useCurrentSelectionQuery } from '../../state/useCurrentSelection';
-import { useCommitSelection } from '../../state/useCommitSelection';
-import { addEntry, removeEntries, replaceEntries } from '../../state/selectionEdits';
+import {
+  addToSelection,
+  removeFromSelection,
+  replaceInSelection,
+  useCommitSelection,
+  useCurrentSelection,
+} from '../../state/selection';
 import {
   describeSummary,
   groupSelectionEntries,
@@ -31,13 +34,10 @@ import { messageOf } from '../../domain/errorMessage';
 type Nav = NativeStackNavigationProp<RootStackParamList, 'Selection'>;
 type Styles = ReturnType<typeof makeStyles>;
 
-/** Scryfall `normal` images are 488×680. */
-
 async function runSelectionEdit(
   selectionId: string,
   key: string,
   action: (selectionId: string) => Promise<unknown>,
-  queryClient: QueryClient,
   setBusyKey: (key: string | null) => void,
 ) {
   setBusyKey(key);
@@ -46,7 +46,6 @@ async function runSelectionEdit(
   } catch (err: unknown) {
     toastError(messageOf(err));
   } finally {
-    await queryClient.invalidateQueries({ queryKey: ['selection', selectionId] });
     setBusyKey(null);
   }
 }
@@ -56,13 +55,12 @@ export function SelectionScreen() {
   const currentSelectionId = useSelection(s => s.currentSelectionId);
   const setCurrent = useSelection(s => s.setCurrent);
   const lastCollectionId = useSelection(s => s.lastCollectionId);
-  const queryClient = useQueryClient();
   const confirm = useConfirm();
   const c = useColors();
   const styles = makeStyles(c);
 
-  const selection = useCurrentSelectionQuery(currentSelectionId);
-  const collections = useQuery({ queryKey: ['collections'], queryFn: () => listCollections() });
+  const selection = useCurrentSelection();
+  const collections = useListCollections();
   const defaultCollection = collections.data?.find(col => col.id === lastCollectionId) ?? null;
   const commit = useCommitSelection(currentSelectionId, () => navigation.popTo('Tabs', { screen: 'Scan' }));
 
@@ -73,26 +71,26 @@ export function SelectionScreen() {
 
   const edit = async (key: string, action: (selectionId: string) => Promise<unknown>) => {
     if (!currentSelectionId) return;
-    await runSelectionEdit(currentSelectionId, key, action, queryClient, setBusyKey);
+    await runSelectionEdit(currentSelectionId, key, action, setBusyKey);
   };
 
   const setAttributes = (group: SelectionGroup, attrs: EntryAttributes) => {
     hapticSelection();
-    detach(edit(group.key, id => replaceEntries(id, group.instanceIds, group.printing.id, attrs)), 'selection:edit');
+    detach(edit(group.key, id => replaceInSelection(id, group.instanceIds, group.printing.id, attrs)), 'selection:edit');
   };
 
   const increment = (group: SelectionGroup) =>
-    detach(edit(group.key, id => addEntry(id, group.printing.id, group, { allowDuplicate: true })), 'selection:edit');
+    detach(edit(group.key, id => addToSelection(id, group.printing.id, group, { allowDuplicate: true })), 'selection:edit');
 
   const decrement = (group: SelectionGroup) => {
     const last = group.instanceIds[group.instanceIds.length - 1];
     detach(edit(group.key, async id => {
-      await removeEntries(id, [last]);
+      await removeFromSelection(id, [last]);
       if (group.instanceIds.length === 1) {
         toast(`Removed ${group.printing.name}`, {
           action: {
             label: 'Undo',
-            onPress: () => detach(edit(group.key, sid => addEntry(sid, group.printing.id, group, { allowDuplicate: true })), 'selection:edit'),
+            onPress: () => detach(edit(group.key, sid => addToSelection(sid, group.printing.id, group, { allowDuplicate: true })), 'selection:edit'),
           },
         });
       }

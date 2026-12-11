@@ -6,14 +6,17 @@
  * OpenAPI spec version: v1
  */
 import {
+  matchQuery,
   useMutation,
-  useQuery
+  useQuery,
+  useQueryClient
 } from '@tanstack/react-query';
 import type {
   DataTag,
   DefinedInitialDataOptions,
   DefinedUseQueryResult,
   MutationFunction,
+  MutationFunctionContext,
   QueryClient,
   QueryFunction,
   QueryKey,
@@ -23,6 +26,14 @@ import type {
   UseQueryOptions,
   UseQueryResult
 } from '@tanstack/react-query';
+
+import {
+  getListCollectionsQueryKey
+} from '../collections/collections';
+
+import {
+  getListMeCardsQueryKey
+} from '../me/me';
 
 import type {
   AddSelectionEntryRequest,
@@ -174,7 +185,7 @@ export const getSelection = async (selectionId: string, options?: Parameters<typ
 
 export const getGetSelectionQueryKey = (selectionId: string,) => {
     return [
-    `/selections/${selectionId}`
+    'selections',selectionId
     ] as const;
     }
 
@@ -276,7 +287,7 @@ export const createSelectionCard = async (selectionId: string,
 export const getCreateSelectionCardMutationKey = () => ['createSelectionCard'] as const;
 
 export const getCreateSelectionCardMutationOptions = <TError = ProblemDetails,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createSelectionCard>>, TError,CreateSelectionCardMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+    TContext = unknown>(queryClient: QueryClient, options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createSelectionCard>>, TError,CreateSelectionCardMutationVariables, TContext>, skipInvalidation?: boolean, request?: SecondParameter<typeof apiFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof createSelectionCard>>, TError,CreateSelectionCardMutationVariables, TContext> => {
 
 const mutationKey = getCreateSelectionCardMutationKey();
@@ -295,12 +306,17 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
           return  createSelectionCard(selectionId,data,requestOptions)
         }
 
+  const onSuccess = (data: Awaited<ReturnType<typeof createSelectionCard>>, variables: CreateSelectionCardMutationVariables, onMutateResult: TContext, context: MutationFunctionContext) => {
+        if (!options?.skipInvalidation) {
+        queryClient.invalidateQueries({ queryKey: ['selections'] });
+        }
+        mutationOptions?.onSuccess?.(data, variables, onMutateResult, context);
+      };
 
 
 
 
-
-  return  { mutationFn, ...mutationOptions }}
+  return  { ...mutationOptions, mutationFn, onSuccess }}
 
     export type CreateSelectionCardMutationResult = NonNullable<Awaited<ReturnType<typeof createSelectionCard>>>
     export type CreateSelectionCardMutationBody = AddSelectionEntryRequest
@@ -309,14 +325,15 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     /** @summary Add a recognized card to the selection. Returns 409 on duplicate unless allowDuplicate=true. */
 export const useCreateSelectionCard = <TError = ProblemDetails,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createSelectionCard>>, TError,CreateSelectionCardMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createSelectionCard>>, TError,CreateSelectionCardMutationVariables, TContext>, skipInvalidation?: boolean, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof createSelectionCard>>,
         TError,
         CreateSelectionCardMutationVariables,
         TContext
       > => {
-      return useMutation(getCreateSelectionCardMutationOptions(options), queryClient);
+      const backupQueryClient = useQueryClient();
+      return useMutation(getCreateSelectionCardMutationOptions(queryClient ?? backupQueryClient, options), queryClient);
     }
     export const getDeleteSelectionCardUrl = (selectionId: string,
     instanceId: string,) => {
@@ -349,7 +366,7 @@ export const deleteSelectionCard = async (selectionId: string,
 export const getDeleteSelectionCardMutationKey = () => ['deleteSelectionCard'] as const;
 
 export const getDeleteSelectionCardMutationOptions = <TError = ProblemDetails,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteSelectionCard>>, TError,DeleteSelectionCardMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+    TContext = unknown>(queryClient: QueryClient, options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteSelectionCard>>, TError,DeleteSelectionCardMutationVariables, TContext>, skipInvalidation?: boolean, request?: SecondParameter<typeof apiFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof deleteSelectionCard>>, TError,DeleteSelectionCardMutationVariables, TContext> => {
 
 const mutationKey = getDeleteSelectionCardMutationKey();
@@ -368,12 +385,17 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
           return  deleteSelectionCard(selectionId,instanceId,requestOptions)
         }
 
+  const onSuccess = (data: Awaited<ReturnType<typeof deleteSelectionCard>>, variables: DeleteSelectionCardMutationVariables, onMutateResult: TContext, context: MutationFunctionContext) => {
+        if (!options?.skipInvalidation) {
+        queryClient.invalidateQueries({ queryKey: ['selections'] });
+        }
+        mutationOptions?.onSuccess?.(data, variables, onMutateResult, context);
+      };
 
 
 
 
-
-  return  { mutationFn, ...mutationOptions }}
+  return  { ...mutationOptions, mutationFn, onSuccess }}
 
     export type DeleteSelectionCardMutationResult = NonNullable<Awaited<ReturnType<typeof deleteSelectionCard>>>
 
@@ -382,14 +404,15 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     /** @summary Remove a card from the selection. */
 export const useDeleteSelectionCard = <TError = ProblemDetails,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteSelectionCard>>, TError,DeleteSelectionCardMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteSelectionCard>>, TError,DeleteSelectionCardMutationVariables, TContext>, skipInvalidation?: boolean, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof deleteSelectionCard>>,
         TError,
         DeleteSelectionCardMutationVariables,
         TContext
       > => {
-      return useMutation(getDeleteSelectionCardMutationOptions(options), queryClient);
+      const backupQueryClient = useQueryClient();
+      return useMutation(getDeleteSelectionCardMutationOptions(queryClient ?? backupQueryClient, options), queryClient);
     }
     export const getCommitSelectionUrl = (selectionId: string,) => {
 
@@ -421,7 +444,7 @@ export const commitSelection = async (selectionId: string,
 export const getCommitSelectionMutationKey = () => ['commitSelection'] as const;
 
 export const getCommitSelectionMutationOptions = <TError = ProblemDetails,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof commitSelection>>, TError,CommitSelectionMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+    TContext = unknown>(queryClient: QueryClient, options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof commitSelection>>, TError,CommitSelectionMutationVariables, TContext>, skipInvalidation?: boolean, request?: SecondParameter<typeof apiFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof commitSelection>>, TError,CommitSelectionMutationVariables, TContext> => {
 
 const mutationKey = getCommitSelectionMutationKey();
@@ -440,12 +463,17 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
           return  commitSelection(selectionId,data,requestOptions)
         }
 
+  const onSuccess = (data: Awaited<ReturnType<typeof commitSelection>>, variables: CommitSelectionMutationVariables, onMutateResult: TContext, context: MutationFunctionContext) => {
+        if (!options?.skipInvalidation) {
+        queryClient.invalidateQueries({ predicate: (query) => [['selections'], getListCollectionsQueryKey(), getListMeCardsQueryKey()].some((queryKey) => matchQuery({ queryKey }, query)) });
+        }
+        mutationOptions?.onSuccess?.(data, variables, onMutateResult, context);
+      };
 
 
 
 
-
-  return  { mutationFn, ...mutationOptions }}
+  return  { ...mutationOptions, mutationFn, onSuccess }}
 
     export type CommitSelectionMutationResult = NonNullable<Awaited<ReturnType<typeof commitSelection>>>
     export type CommitSelectionMutationBody = CommitSelectionRequest
@@ -454,12 +482,13 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     /** @summary Commit selection cards into a collection. */
 export const useCommitSelection = <TError = ProblemDetails,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof commitSelection>>, TError,CommitSelectionMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof commitSelection>>, TError,CommitSelectionMutationVariables, TContext>, skipInvalidation?: boolean, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof commitSelection>>,
         TError,
         CommitSelectionMutationVariables,
         TContext
       > => {
-      return useMutation(getCommitSelectionMutationOptions(options), queryClient);
+      const backupQueryClient = useQueryClient();
+      return useMutation(getCommitSelectionMutationOptions(queryClient ?? backupQueryClient, options), queryClient);
     }

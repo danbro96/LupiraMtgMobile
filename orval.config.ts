@@ -3,10 +3,10 @@ import { defineConfig } from 'orval';
 /**
  * Orval config for the LupiraMtgApi backend; `backend-openapi.json` is refreshed by `npm run fetch:openapi`.
  *
- * `tags-split` because mobile already buckets features by OpenAPI tag, so per-tag files give cleaner imports and
- * tighter diffs. `client: 'react-query'` generates the hooks that replaced both the hand-typed `mtgApi` client
- * and the per-screen `useQuery({ queryFn: ... })` boilerplate. The mutator reads `useAuth.getState()` at call
- * time, so the settings-screen API URL override applies live.
+ * `tags-split`: per-tag files give cleaner imports and tighter diffs. `client: 'react-query'` because the app is
+ * online-only, with no sync engine calling bare fetchers. `shouldSplitQueryKey` makes keys path segments, so a list
+ * key prefix-matches its details; `mutationInvalidates` is the app's only cache invalidation. The mutator reads the
+ * session through the lupira-http AuthPort at call time, so the settings-screen API URL override applies live.
  *
  * No `includeHttpResponseReturnType`: the mutator throws on non-2xx, so the status union is always the success branch.
  */
@@ -25,6 +25,28 @@ export default defineConfig({
         fetch: { includeHttpResponseReturnType: false },
         query: {
           signal: true,
+          shouldSplitQueryKey: true,
+          mutationInvalidates: [
+            {
+              onMutations: [
+                'createCollection',
+                'updateCollection',
+                'deleteCollection',
+                'createCollectionCard',
+                'deleteCollectionCard',
+                'moveCard',
+                'bulkAddCards',
+                'bulkRemoveCards',
+                'bulkMoveCards',
+              ],
+              invalidates: ['listCollections', 'listMeCards'],
+            },
+            { onMutations: ['createSelectionCard', 'deleteSelectionCard'], invalidates: ['getSelection'] },
+            { onMutations: ['commitSelection'], invalidates: ['getSelection', 'listCollections', 'listMeCards'] },
+          ],
+        },
+        operations: {
+          ListCards: { query: { useInfinite: true, useInfiniteQueryParam: 'skip' } },
         },
       },
       clean: true,

@@ -3,8 +3,8 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { ActivityIndicator, Badge, Chip, Searchbar, Text } from 'react-native-paper';
 import { Image } from 'expo-image';
 import { FlashList, type ListRenderItem } from '@shopify/flash-list';
-import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
-import { listCards } from '../../data/api/generated/cards/cards';
+import { keepPreviousData } from '@tanstack/react-query';
+import { useListCardsInfinite } from '../../data/api/generated/cards/cards';
 import type { CardDto } from '../../data/api/generated/models';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
@@ -42,7 +42,6 @@ type Nav = CompositeNavigationProp<BottomTabNavigationProp<MtgTabParamList, 'Sea
 type Styles = ReturnType<typeof makeStyles>;
 
 const PAGE_SIZE = 50;
-/** Scryfall `normal` images are 488×680. */
 
 /**
  * Catalogue search keyed on functionally distinct cards (oracle level), not
@@ -68,16 +67,19 @@ export function SearchScreen() {
   }, [prefs]);
 
   const params = toCardParams(debounced, filters, sortOption);
-  const cards = useInfiniteQuery({
-    queryKey: ['cards', 'search', params],
-    queryFn: ({ pageParam, signal }) => listCards({ ...params, take: PAGE_SIZE, skip: pageParam }, { signal }),
-    initialPageParam: 0,
-    getNextPageParam: (last, pages) => {
-      const loaded = pages.reduce((n, p) => n + p.results.length, 0);
-      return last.results.length && loaded < last.total ? loaded : undefined;
+  const cards = useListCardsInfinite(
+    { ...params, take: PAGE_SIZE },
+    {
+      query: {
+        initialPageParam: 0,
+        getNextPageParam: (last, pages) => {
+          const loaded = pages.reduce((n, p) => n + p.results.length, 0);
+          return last.results.length && loaded < last.total ? loaded : undefined;
+        },
+        placeholderData: keepPreviousData,
+      },
     },
-    placeholderData: keepPreviousData,
-  });
+  );
 
   // Offset paging over a live catalogue can repeat a row across page boundaries; FlashList needs unique keys.
   const seen = new Map<string, CardDto>();

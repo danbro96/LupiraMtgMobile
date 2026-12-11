@@ -10,7 +10,6 @@ import { ActivityIndicator, Text } from 'react-native-paper';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { ImpactFeedbackStyle } from 'expo-haptics';
 import { Camera, useCameraDevices, useCameraPermission } from 'react-native-vision-camera';
-import { useQueryClient } from '@tanstack/react-query';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { CompositeNavigationProp, RouteProp, useIsFocused, useNavigation, useRoute } from '@react-navigation/native';
 import { File } from 'expo-file-system';
@@ -19,7 +18,14 @@ import { ApiError } from '@danbro96/lupira-http/apiError';
 import { scanCard } from '../../data/api/scan';
 import type { CardCandidateDto, ScanResponse, SelectionResponse } from '../../data/api/generated/models';
 import { MtgTabParamList, RootStackParamList } from '../navigation/types';
-import { useCurrentSelection, useCurrentSelectionQuery } from '../../state/useCurrentSelection';
+import {
+  addToSelection,
+  DEFAULT_ATTRIBUTES,
+  ensureCurrentSelection,
+  removeFromSelection,
+  replaceInSelection,
+  useCurrentSelection,
+} from '../../state/selection';
 import { useScanSettings } from '../../state/scan-settings-store';
 import type { CaptureDiagnostics, FrameSize, Quad } from '../../domain/detection/types';
 import { useCardDetection } from '../scan/useCardDetection';
@@ -39,7 +45,6 @@ import {
   type CaptureId,
   type CaptureRecord,
 } from '../../domain/captureQueue';
-import { addEntry, DEFAULT_ATTRIBUTES, removeEntries, replaceEntries } from '../../state/selectionEdits';
 import {
   buildLogEntry,
   deriveDecisionReason,
@@ -110,22 +115,15 @@ export function ScanScreen() {
     width: 0,
     height: 0,
   });
-  const queryClient = useQueryClient();
 
   const settings = useScanSettings();
   useEffect(() => {
     if (!settings.loaded) detach(settings.load(), 'scan-settings:load');
   }, [settings]);
 
-  const { ensure: ensureSelection, currentSelectionId } = useCurrentSelection();
-  const selectionQuery = useCurrentSelectionQuery(currentSelectionId);
-
-  // `ensure` is re-created every render; a ref keeps the upload callbacks (and so the worklet's
-  // onAutoCapture) stable.
-  const ensureSelectionRef = useRef(ensureSelection);
+  const selectionQuery = useCurrentSelection();
   const selectionCardsRef = useRef(selectionQuery.data?.cards);
   useLayoutEffect(() => {
-    ensureSelectionRef.current = ensureSelection;
     selectionCardsRef.current = selectionQuery.data?.cards;
   });
 
@@ -142,26 +140,20 @@ export function ScanScreen() {
   const hideBanner = () => setBanner(null);
   const [flashKey, setFlashKey] = useState(0);
 
-  const invalidateSelection = () => {
-    queryClient.invalidateQueries({ queryKey: ['selection'] });
-  };
-
   const addCandidate = async (id: CaptureId, candidate: CardCandidateDto, allowDuplicate: boolean) => {
-    const selectionId = await ensureSelectionRef.current();
-    const entry = await addEntry(selectionId, candidate.printing.id, DEFAULT_ATTRIBUTES, {
+    const selectionId = await ensureCurrentSelection();
+    const entry = await addToSelection(selectionId, candidate.printing.id, DEFAULT_ATTRIBUTES, {
       confidence: candidate.combinedScore,
       allowDuplicate,
     });
     dispatch({ type: 'capture/added', id, added: { printingId: candidate.printing.id, instanceId: entry.instanceId } });
-    invalidateSelection();
     return { selectionId, instanceId: entry.instanceId };
   };
 
   const undoAdd = async (id: CaptureId, selectionId: string, instanceId: string) => {
     try {
-      await removeEntries(selectionId, [instanceId]);
+      await removeFromSelection(selectionId, [instanceId]);
       dispatch({ type: 'capture/unadded', id });
-      invalidateSelection();
     } catch (err: unknown) {
       toastError(messageOf(err));
     }
@@ -348,13 +340,11 @@ export function ScanScreen() {
 
   const onPick = (record: CaptureRecord, candidate: CardCandidateDto) =>
     pickCandidate(record, candidate, {
-      ensureSelectionRef,
       selectionCardsRef,
       addCandidate,
       confirm,
       dispatch,
       finishReview,
-      invalidateSelection,
       setPickPending,
     });
 
@@ -362,8 +352,7 @@ export function ScanScreen() {
     const added = record.state.kind === 'recognised' ? record.state.added : undefined;
     if (added) {
       try {
-        await removeEntries(await ensureSelectionRef.current(), [added.instanceId]);
-        invalidateSelection();
+        await removeFromSelection(await ensureCurrentSelection(), [added.instanceId]);
       } catch (err: unknown) {
         toastError(messageOf(err));
         return;
@@ -620,22 +609,18 @@ async function pickCandidate(
   record: CaptureRecord,
   candidate: CardCandidateDto,
   {
-    ensureSelectionRef,
     selectionCardsRef,
     addCandidate,
     confirm,
     dispatch,
     finishReview,
-    invalidateSelection,
     setPickPending,
   }: {
-    ensureSelectionRef: React.RefObject<() => Promise<string>>;
     selectionCardsRef: React.RefObject<SelectionResponse['cards'] | undefined>;
     addCandidate: (id: CaptureId, candidate: CardCandidateDto, allowDuplicate: boolean) => Promise<unknown>;
     confirm: ReturnType<typeof useConfirm>;
     dispatch: React.Dispatch<CaptureAction>;
     finishReview: (doneId: CaptureId) => void;
-    invalidateSelection: () => void;
     setPickPending: (pending: boolean) => void;
   },
 ) {
@@ -646,10 +631,9 @@ async function pickCandidate(
     if (previous) {
       // The cache can lag a just-auto-added entry, so fall back to defaults rather than skipping the swap.
       const attrs = selectionCardsRef.current?.find((e) => e.instanceId === previous.instanceId) ?? DEFAULT_ATTRIBUTES;
-      const selectionId = await ensureSelectionRef.current();
-      const [instanceId] = await replaceEntries(selectionId, [previous.instanceId], candidate.printing.id, attrs);
+      const selectionId = await ensureCurrentSelection();
+      const [instanceId] = await replaceInSelection(selectionId, [previous.instanceId], candidate.printing.id, attrs);
       dispatch({ type: 'capture/added', id: record.id, added: { printingId: candidate.printing.id, instanceId } });
-      invalidateSelection();
     } else {
       try {
         await addCandidate(record.id, candidate, false);

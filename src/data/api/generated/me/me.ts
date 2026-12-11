@@ -84,7 +84,7 @@ export const whoAmI = async ( options?: Parameters<typeof apiFetch>[1]): Promise
 
 export const getWhoAmIQueryKey = () => {
     return [
-    `/me`
+    'me'
     ] as const;
     }
 
@@ -217,7 +217,7 @@ export const listMeCards = async (params?: ListMeCardsParams, options?: Paramete
 
 export const getListMeCardsQueryKey = (params?: ListMeCardsParams,) => {
     return [
-    `/me/cards`, ...(params ? [params] : [])
+    'me','cards', ...(params ? [params] : [])
     ] as const;
     }
 
@@ -343,7 +343,7 @@ export const listScans = async (params?: ListScansParams, options?: Parameters<t
 
 export const getListScansQueryKey = (params?: ListScansParams,) => {
     return [
-    `/me/scans`, ...(params ? [params] : [])
+    'me','scans', ...(params ? [params] : [])
     ] as const;
     }
 
@@ -467,7 +467,7 @@ export const getScan = async (scanId: string, options?: Parameters<typeof apiFet
 
 export const getGetScanQueryKey = (scanId: string,) => {
     return [
-    `/me/scans/${scanId}`
+    'me','scans',scanId
     ] as const;
     }
 

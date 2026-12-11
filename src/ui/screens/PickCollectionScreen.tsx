@@ -2,10 +2,9 @@ import React, { useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { ActivityIndicator, Button as PaperButton, Text, TextInput } from 'react-native-paper';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { listCollections, createCollection } from '../../data/api/generated/collections/collections';
+import { useCreateCollection, useListCollections } from '../../data/api/generated/collections/collections';
 import type { CollectionDto } from '../../data/api/generated/models';
 import { useSelection } from '../../state/selection-store';
 import { RootStackParamList } from '../navigation/types';
@@ -15,8 +14,8 @@ import { cardSurface, spacing, useColors, type Palette } from '../theme';
 import { ICONS } from '../icons';
 import { toastError } from '@danbro96/lupira-expo-feedback/toast';
 import { hapticSelection } from '@danbro96/lupira-expo-feedback/haptics';
-import { useCurrentSelectionQuery } from '../../state/useCurrentSelection';
-import { useCommitSelection } from '../../state/useCommitSelection';
+import { useGetSelection } from '../../data/api/generated/selections/selections';
+import { useCommitSelection } from '../../state/selection';
 import { describeSummary, summariseSelection } from '../../domain/selectionGroups';
 import { messageOf } from '../../domain/errorMessage';
 
@@ -28,33 +27,32 @@ export function PickCollectionScreen() {
   const navigation = useNavigation<Nav>();
   const { params } = useRoute<Route>();
   const lastCollectionId = useSelection(s => s.lastCollectionId);
-  const queryClient = useQueryClient();
   const c = useColors();
   const styles = makeStyles(c);
 
   const [newName, setNewName] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(lastCollectionId);
 
-  const collections = useQuery({ queryKey: ['collections'], queryFn: () => listCollections() });
-  const selection = useCurrentSelectionQuery(params.selectionId);
+  const collections = useListCollections();
+  const selection = useGetSelection(params.selectionId);
   const summary = useMemo(() => summariseSelection(selection.data?.cards ?? []), [selection.data]);
   const target = collections.data?.find(col => col.id === selectedId) ?? null;
 
-  const create = useMutation({
-    mutationFn: (name: string) => createCollection({ name }),
-    onSuccess: async created => {
-      await queryClient.invalidateQueries({ queryKey: ['collections'] });
-      setNewName('');
-      setSelectedId(created.id);
+  const create = useCreateCollection({
+    mutation: {
+      onSuccess: created => {
+        setNewName('');
+        setSelectedId(created.id);
+      },
+      onError: e => toastError(`Create failed: ${messageOf(e)}`),
     },
-    onError: e => toastError(`Create failed: ${messageOf(e)}`),
   });
 
   const commit = useCommitSelection(params.selectionId, () => navigation.popTo('Tabs', { screen: 'Scan' }));
 
   const onCreate = () => {
     const name = newName.trim();
-    if (name) create.mutate(name);
+    if (name) create.mutate({ data: { name } });
   };
 
   return (

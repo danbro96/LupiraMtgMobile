@@ -4,14 +4,13 @@ import { Image } from 'expo-image';
 import { FlashList, type ListRenderItem } from '@shopify/flash-list';
 import { ActivityIndicator, Dialog, Portal, Text } from 'react-native-paper';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
-  deleteCollection,
-  deleteCollectionCard,
-  getCollection,
-  updateCollection,
+  useDeleteCollection,
+  useDeleteCollectionCard,
+  useGetCollection,
+  useUpdateCollection,
 } from '../../data/api/generated/collections/collections';
 import type {
   CardInstanceDto,
@@ -37,36 +36,17 @@ type Route = RouteProp<RootStackParamList, 'CollectionDetail'>;
 export function CollectionDetailScreen() {
   const navigation = useNavigation<Nav>();
   const { params } = useRoute<Route>();
-  const queryClient = useQueryClient();
   const confirm = useConfirm();
   const [renameOpen, setRenameOpen] = useState(false);
   const c = useColors();
   const online = useOnline();
   const styles = makeStyles(c);
 
-  const detail = useQuery({
-    queryKey: ['collection', params.collectionId],
-    queryFn: () => getCollection(params.collectionId),
-  });
+  const detail = useGetCollection(params.collectionId);
+  const removeCard = useDeleteCollectionCard();
+  const rename = useUpdateCollection();
 
-  const removeCard = useMutation({
-    mutationFn: (instanceId: string) =>
-      deleteCollectionCard(params.collectionId, instanceId),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['collection', params.collectionId] });
-      await queryClient.invalidateQueries({ queryKey: ['collections'] });
-      await queryClient.invalidateQueries({ queryKey: ['my-cards'] });
-    },
-  });
-
-  const remove = useMutation({
-    mutationFn: () => deleteCollection(params.collectionId),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['collections'] });
-      await queryClient.invalidateQueries({ queryKey: ['my-cards'] });
-      navigation.goBack();
-    },
-  });
+  const remove = useDeleteCollection({ mutation: { onSuccess: () => navigation.goBack() } });
 
   useLayoutEffect(() => {
     const confirmDelete = async () => {
@@ -76,7 +56,7 @@ export function CollectionDetailScreen() {
         confirmLabel: 'Delete',
         destructive: true,
       });
-      if (ok) remove.mutate();
+      if (ok) remove.mutate({ collectionId: params.collectionId });
     };
     navigation.setOptions({
       title: detail.data?.name ?? 'Collection',
@@ -94,7 +74,7 @@ export function CollectionDetailScreen() {
         />
       ),
     });
-  }, [navigation, detail.data?.name, remove, confirm]);
+  }, [navigation, detail.data?.name, remove, confirm, params.collectionId]);
 
   const onRemove = async (card: CardInstanceDto) => {
     const ok = await confirm({
@@ -103,7 +83,7 @@ export function CollectionDetailScreen() {
       confirmLabel: 'Remove',
       destructive: true,
     });
-    if (ok) removeCard.mutate(card.instanceId);
+    if (ok) removeCard.mutate({ collectionId: params.collectionId, instanceId: card.instanceId });
   };
 
   const renderItem: ListRenderItem<CardInstanceDto> = ({ item }) => (
@@ -135,9 +115,7 @@ export function CollectionDetailScreen() {
         currentName={detail.data?.name ?? ''}
         onClose={() => setRenameOpen(false)}
         onSubmit={async name => {
-          await updateCollection(params.collectionId, { name });
-          await queryClient.invalidateQueries({ queryKey: ['collection', params.collectionId] });
-          await queryClient.invalidateQueries({ queryKey: ['collections'] });
+          await rename.mutateAsync({ collectionId: params.collectionId, data: { name } });
           setRenameOpen(false);
         }}
       />
