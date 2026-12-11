@@ -10,6 +10,7 @@ const passing: DecisionInput = {
   thresholdHigh: 0.78,
   wasInBand: false,
   cooldownActive: false,
+  detectedThisFrame: true,
   stableFrames: 0,
   minStableFrames: 4,
   autoCaptureEnabled: true,
@@ -36,6 +37,18 @@ describe('decide', () => {
       stableFrames: 41,
       fire: false,
     });
+  });
+
+  it('holds the count on a grace frame and never fires on one', () => {
+    expect(decide({ ...passing, wasInBand: true, stableFrames: 3, detectedThisFrame: false })).toEqual({
+      reason: { kind: 'progressing', stableFrames: 3, minStableFrames: 4 },
+      hardFloorPass: true,
+      inBand: true,
+      stableFrames: 3,
+      fire: false,
+    });
+    expect(decide({ ...passing, wasInBand: true, stableFrames: 9, detectedThisFrame: false }).fire).toBe(false);
+    expect(decide({ ...passing, stableFrames: 3, sharpness: 0.1, detectedThisFrame: false }).stableFrames).toBe(0);
   });
 
   it('reports the worst floor relative to its threshold and resets the count', () => {

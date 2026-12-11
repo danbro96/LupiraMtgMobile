@@ -638,6 +638,7 @@ function createFrameProcessor({
         thresholdHigh: tune.thresholdHigh,
         wasInBand: inBand.getDirty(),
         cooldownActive,
+        detectedThisFrame: detectedQuad !== null,
         stableFrames: stableFrames.getDirty(),
         minStableFrames: tune.minStableFrames,
         autoCaptureEnabled: tune.autoCaptureEnabled,

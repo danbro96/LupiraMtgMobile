@@ -49,6 +49,7 @@ export type DecisionInput = {
   thresholdHigh: number;
   wasInBand: boolean;
   cooldownActive: boolean;
+  detectedThisFrame: boolean;
   stableFrames: number;
   minStableFrames: number;
   autoCaptureEnabled: boolean;
@@ -94,8 +95,8 @@ export function decide(input: DecisionInput): Decision {
   }
 
   const passes = hardFloorPass && inBand && !input.cooldownActive;
-  const stableFrames = passes ? input.stableFrames + 1 : 0;
-  const fire = passes && input.autoCaptureEnabled && stableFrames >= input.minStableFrames;
+  const stableFrames = !passes ? 0 : input.detectedThisFrame ? input.stableFrames + 1 : input.stableFrames;
+  const fire = passes && input.detectedThisFrame && input.autoCaptureEnabled && stableFrames >= input.minStableFrames;
 
   // Ahead of the floors: once captured, "next card" is the actionable message whatever the signals do.
   let reason: DecisionReason;
