@@ -34,6 +34,7 @@ export function ensureCurrentSelection(): Promise<string> {
 }
 
 async function resolveCurrentSelection(): Promise<string> {
+  if (!useSelection.getState().loaded) await useSelection.getState().load();
   const { currentSelectionId, setCurrent } = useSelection.getState();
   if (currentSelectionId) {
     try {

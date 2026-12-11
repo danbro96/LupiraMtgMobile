@@ -9,6 +9,11 @@ import { queryClient } from './src/sync/queryClient';
 import { RootStack } from './src/ui/navigation/RootStack';
 import { useAutoUpdate } from '@danbro96/lupira-expo-diagnostics/useAutoUpdate';
 import { useAuth } from './src/state/auth-store';
+import { usePrefs } from './src/state/prefs-store';
+import { useSearchPrefs } from './src/state/search-prefs-store';
+import { useSelection } from './src/state/selection-store';
+import { useScanSettings } from './src/state/scan-settings-store';
+import { detach } from '@danbro96/lupira-expo-diagnostics/log';
 import { logAuth } from './src/data/auth/authDebug';
 import { ToastHost } from '@danbro96/lupira-expo-paper/components/ToastHost';
 import { ConfirmDialogHost } from '@danbro96/lupira-expo-paper/components/ConfirmDialog';
@@ -32,6 +37,10 @@ export default Sentry.wrap(function App() {
   const scheme = useColorScheme();
 
   useEffect(() => {
+    detach(usePrefs.getState().load(), 'prefs:load');
+    detach(useSearchPrefs.getState().load(), 'search-prefs:load');
+    detach(useSelection.getState().load(), 'selection:load');
+    detach(useScanSettings.getState().load(), 'scan-settings:load');
     useAuth.getState().load().catch((e: unknown) => logAuth('load-error', messageOf(e)));
     const stopAutoRefresh = useAuth.getState().startAutoRefresh();
     const unsubscribe = useAuth.getState().onSignOut(() => queryClient.clear());

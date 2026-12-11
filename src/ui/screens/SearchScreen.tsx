@@ -1,4 +1,4 @@
-import React, { memo, useEffect, useState } from 'react';
+import React, { memo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { ActivityIndicator, Badge, Chip, Searchbar, Text } from 'react-native-paper';
 import { Image } from 'expo-image';
@@ -54,17 +54,14 @@ export function SearchScreen() {
   const c = useColors();
   const online = useOnline();
   const styles = makeStyles(c);
-  const prefs = useSearchPrefs();
+  const viewMode = useSearchPrefs(s => s.viewMode);
+  const recent = useSearchPrefs(s => s.recent);
   const [query, setQuery] = useState('');
   const debounced = useDebounced(query, 300);
   const [filters, setFilters] = useState<SearchFilters>(EMPTY_FILTERS);
   const [sortOption, setSortOption] = useState<SortOption>(SORT_OPTIONS[0]);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
-
-  useEffect(() => {
-    if (!prefs.loaded) detach(prefs.load(), 'search-prefs:load');
-  }, [prefs]);
 
   const params = toCardParams(debounced, filters, sortOption);
   const cards = useListCardsInfinite(
@@ -88,7 +85,7 @@ export function SearchScreen() {
   const total = cards.data?.pages[0]?.total;
 
   const chips = activeFilters(filters);
-  const grid = prefs.viewMode === 'grid';
+  const grid = viewMode === 'grid';
   const hasQuery = !!debounced.trim();
   const currentSort = effectiveSort(sortOption, hasQuery);
 
@@ -116,7 +113,7 @@ export function SearchScreen() {
         <Searchbar
           value={query}
           onChangeText={setQuery}
-          onSubmitEditing={() => detach(prefs.addRecent(query), 'search-prefs:recent')}
+          onSubmitEditing={() => detach(useSearchPrefs.getState().addRecent(query), 'search-prefs:recent')}
           placeholder="Search cards"
           autoCapitalize="none"
           autoCorrect={false}
@@ -131,7 +128,7 @@ export function SearchScreen() {
         <IconButton
           name={grid ? ICONS.listView : ICONS.gridView}
           accessibilityLabel={grid ? 'Show as list' : 'Show as grid'}
-          onPress={() => detach(prefs.setViewMode(grid ? 'list' : 'grid'), 'search-prefs:view-mode')}
+          onPress={() => detach(useSearchPrefs.getState().setViewMode(grid ? 'list' : 'grid'), 'search-prefs:view-mode')}
         />
       </ScreenToolbar>
 
@@ -141,11 +138,11 @@ export function SearchScreen() {
             <Chip key={chip.key} compact onClose={() => setFilters(chip.clear(filters))}>{chip.label}</Chip>
           ))}
         </ChipRow>
-      ) : !query && prefs.recent.length ? (
+      ) : !query && recent.length ? (
         <ChipRow>
-          {prefs.recent.map(recent => (
-            <Chip key={recent} compact icon={ICONS.history} onPress={() => setQuery(recent)}
-              onClose={() => detach(prefs.removeRecent(recent), 'search-prefs:recent')}>{recent}</Chip>
+          {recent.map(term => (
+            <Chip key={term} compact icon={ICONS.history} onPress={() => setQuery(term)}
+              onClose={() => detach(useSearchPrefs.getState().removeRecent(term), 'search-prefs:recent')}>{term}</Chip>
           ))}
         </ChipRow>
       ) : null}
@@ -160,7 +157,7 @@ export function SearchScreen() {
       ) : null}
 
       <FlashList
-        key={prefs.viewMode}
+        key={viewMode}
         data={results}
         numColumns={grid ? 2 : 1}
         keyExtractor={card => card.oracleId}

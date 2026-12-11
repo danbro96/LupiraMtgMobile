@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { List, Switch, Text } from 'react-native-paper';
 import Slider from '@react-native-community/slider';
@@ -31,10 +31,6 @@ export function ScanSettingsScreen() {
   const confirm = useConfirm();
   const c = useColors();
   const styles = makeStyles(c);
-
-  useEffect(() => {
-    if (!settings.loaded) detach(settings.load(), 'scan-settings:load');
-  }, [settings]);
 
   const onReset = async () => {
     const ok = await confirm({

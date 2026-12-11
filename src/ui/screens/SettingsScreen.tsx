@@ -1,4 +1,3 @@
-import { useEffect } from 'react';
 import { ScrollView, StyleSheet } from 'react-native';
 import { List, Switch } from 'react-native-paper';
 import { useNavigation } from '@react-navigation/native';
@@ -18,14 +17,10 @@ export function SettingsScreen() {
   const user = useAuth(s => s.user);
   const apiUrl = useAuth(s => s.apiUrl);
   const isAdmin = useAuth(s => s.isAdmin);
-  const prefs = usePrefs();
+  const debugEnabled = usePrefs(s => s.debugEnabled);
   const subParts: string[] = [];
   if (user?.name && user.sub) subParts.push(user.sub);
   if (isAdmin) subParts.push('Admin');
-
-  useEffect(() => {
-    if (!prefs.loaded) detach(prefs.load(), 'prefs:load');
-  }, [prefs]);
 
   return (
     <ScrollView>
@@ -54,13 +49,13 @@ export function SettingsScreen() {
         description="Developer tools and the scan debug log"
         right={() => (
           <Switch
-            value={prefs.debugEnabled}
+            value={debugEnabled}
             onValueChange={v => detach(usePrefs.getState().setDebugEnabled(v), 'prefs:debug')}
             accessibilityLabel="Enable debug"
           />
         )}
       />
-      {prefs.debugEnabled && (
+      {debugEnabled && (
         <>
           <List.Item
             title="Scan debug log"

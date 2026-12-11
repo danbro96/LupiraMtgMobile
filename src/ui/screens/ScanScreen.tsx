@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   LayoutChangeEvent,
   Pressable,
@@ -55,9 +55,6 @@ export function ScanScreen() {
   });
 
   const settings = useScanSettings();
-  useEffect(() => {
-    if (!settings.loaded) detach(settings.load(), 'scan-settings:load');
-  }, [settings]);
 
   const selectionQuery = useCurrentSelection();
   const records = useCapture((s) => s.records);

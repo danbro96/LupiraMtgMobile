@@ -52,6 +52,14 @@ describe('ensureCurrentSelection', () => {
     expect(useSelection.getState().currentSelectionId).toBe('sel-1');
   });
 
+  it('restores the persisted selection before deciding', async () => {
+    secure.set('lupira.mtg.currentSelectionId', 'sel-9');
+    useSelection.setState({ loaded: false });
+    api.getSelection.mockResolvedValue({ id: 'sel-9', cards: [] });
+    await expect(ensureCurrentSelection()).resolves.toBe('sel-9');
+    expect(api.createSelection).not.toHaveBeenCalled();
+  });
+
   it('re-validates the current selection on every call', async () => {
     useSelection.setState({ currentSelectionId: 'sel-1' });
     api.getSelection.mockResolvedValue({ id: 'sel-1', cards: [] });
