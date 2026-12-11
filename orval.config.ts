@@ -1,56 +1,35 @@
 import { defineConfig } from 'orval';
+import { queryClient, resourceInvalidation } from '@danbro96/lupira-config-orval';
 
 /**
  * Orval config for the LupiraMtgApi backend; `backend-openapi.json` is refreshed by `npm run fetch:openapi`.
  *
- * `tags-split`: per-tag files give cleaner imports and tighter diffs. `client: 'react-query'` because the app is
- * online-only, with no sync engine calling bare fetchers. QUERY operations (card search) are read as queries. `shouldSplitQueryKey` makes keys path segments, so a list
- * key prefix-matches its details; `mutationInvalidates` is the app's only cache invalidation. The mutator reads the
- * session through the lupira-http AuthPort at call time, so the settings-screen API URL override applies live.
- *
- * No `includeHttpResponseReturnType`: the mutator throws on non-2xx, so the status union is always the success branch.
+ * `queryClient` because the app is online-only, with no sync engine calling bare fetchers. QUERY operations (card
+ * search) are read as queries. A mutation refreshes its own resource's queries (`/collections`, `/selections`); the
+ * extra rules are the cross-resource effects. The mutator reads the session through the lupira-http AuthPort at call
+ * time, so the settings-screen API URL override applies live.
  */
+const resource = resourceInvalidation();
+
 export default defineConfig({
-  lupiraMtg: {
-    input: { target: './backend-openapi.json' },
-    output: {
-      mode: 'tags-split',
-      target: './src/data/api/generated/api.ts',
-      schemas: './src/data/api/generated/models',
-      client: 'react-query',
-      httpClient: 'fetch',
-      baseUrl: '',
-      override: {
-        mutator: { path: './src/data/api/mutators.ts', name: 'apiFetch' },
-        fetch: { includeHttpResponseReturnType: false },
-        query: {
-          signal: true,
-          shouldSplitQueryKey: true,
-          isQuery: (_operation, verb) => verb === 'query',
-          mutationInvalidates: [
-            {
-              onMutations: [
-                'createCollection',
-                'updateCollection',
-                'deleteCollection',
-                'createCollectionCard',
-                'deleteCollectionCard',
-                'moveCard',
-                'bulkAddCards',
-                'bulkRemoveCards',
-                'bulkMoveCards',
-              ],
-              invalidates: ['listCollections', 'listMeCards'],
-            },
-            { onMutations: ['createSelectionCard', 'deleteSelectionCard'], invalidates: ['getSelection'] },
-            { onMutations: ['commitSelection'], invalidates: ['getSelection', 'listCollections', 'listMeCards'] },
-          ],
+  lupiraMtg: queryClient({
+    input: './backend-openapi.json',
+    target: './src/data/api/generated/api.ts',
+    schemas: './src/data/api/generated/models',
+    baseUrl: '',
+    mutator: { path: './src/data/api/mutators.ts', name: 'apiFetch' },
+    query: {
+      mutationInvalidates: (context) => [
+        ...resource(context),
+        {
+          onMutations: context.mutations.filter((m) => m.path.startsWith('/collections')).map((m) => m.operationName),
+          invalidates: ['listMeCards'],
         },
-        operations: {
-          SearchCards: { query: { useInfinite: true, useInfiniteQueryParam: 'skip', useInfiniteQueryParamLocation: 'body' } },
-        },
-      },
-      clean: true,
+        { onMutations: ['commitSelection'], invalidates: ['listCollections', 'listMeCards'] },
+      ],
     },
-  },
+    operations: {
+      SearchCards: { query: { useInfinite: true, useInfiniteQueryParam: 'skip', useInfiniteQueryParamLocation: 'body' } },
+    },
+  }),
 });

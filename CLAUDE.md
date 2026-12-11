@@ -4,7 +4,7 @@
 - **Online-only.** No sync engine, no SQLite: a plain `QueryClient` (`sync/queryClient.ts`, `onlineQuery`
   semantics as its defaults), cache not persisted. Orval generates the react-query client, not the fetch flavour
   the offline-first siblings use for their engine. Screens use the generated hooks and keys directly; cache
-  invalidation lives only in `orval.config.ts` `mutationInvalidates`, never hand-written. Non-React writes
+  invalidation lives only in `orval.config.ts` (`resourceInvalidation()` per resource plus cross-resource rules), never hand-written. Non-React writes
   (`state/selection.ts`) run the generated `get<Op>MutationOptions` through `runMutation`, so they invalidate
   the same way.
 - **Layering**: `mobile()` preset of `@danbro96/lupira-config-eslint` with `domainImportsGenerated` (domain types

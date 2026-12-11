@@ -115,7 +115,7 @@ export const createSelection = async ( options?: Parameters<typeof apiFetch>[1])
 export const getCreateSelectionMutationKey = () => ['createSelection'] as const;
 
 export const getCreateSelectionMutationOptions = <TError = ProblemDetails,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createSelection>>, TError,void, TContext>, request?: SecondParameter<typeof apiFetch>}
+    TContext = unknown>(queryClient: QueryClient, options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createSelection>>, TError,void, TContext>, skipInvalidation?: boolean, request?: SecondParameter<typeof apiFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof createSelection>>, TError,void, TContext> => {
 
 const mutationKey = getCreateSelectionMutationKey();
@@ -134,12 +134,17 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
           return  createSelection(requestOptions)
         }
 
+  const onSuccess = (data: Awaited<ReturnType<typeof createSelection>>, variables: void, onMutateResult: TContext, context: MutationFunctionContext) => {
+        if (!options?.skipInvalidation) {
+        queryClient.invalidateQueries({ queryKey: ['selections'] });
+        }
+        mutationOptions?.onSuccess?.(data, variables, onMutateResult, context);
+      };
 
 
 
 
-
-  return  { mutationFn, ...mutationOptions }}
+  return  { ...mutationOptions, mutationFn, onSuccess }}
 
     export type CreateSelectionMutationResult = NonNullable<Awaited<ReturnType<typeof createSelection>>>
 
@@ -148,14 +153,15 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     /** @summary Start a new scanning selection. */
 export const useCreateSelection = <TError = ProblemDetails,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createSelection>>, TError,void, TContext>, request?: SecondParameter<typeof apiFetch>}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createSelection>>, TError,void, TContext>, skipInvalidation?: boolean, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof createSelection>>,
         TError,
         void,
         TContext
       > => {
-      return useMutation(getCreateSelectionMutationOptions(options), queryClient);
+      const backupQueryClient = useQueryClient();
+      return useMutation(getCreateSelectionMutationOptions(queryClient ?? backupQueryClient, options), queryClient);
     }
     export const getGetSelectionUrl = (selectionId: string,) => {
 

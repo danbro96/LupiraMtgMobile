@@ -7,13 +7,15 @@
  */
 import {
   useMutation,
-  useQuery
+  useQuery,
+  useQueryClient
 } from '@tanstack/react-query';
 import type {
   DataTag,
   DefinedInitialDataOptions,
   DefinedUseQueryResult,
   MutationFunction,
+  MutationFunctionContext,
   QueryClient,
   QueryFunction,
   QueryKey,
@@ -108,7 +110,7 @@ export const runSync = async ( options?: Parameters<typeof apiFetch>[1]): Promis
 export const getRunSyncMutationKey = () => ['runSync'] as const;
 
 export const getRunSyncMutationOptions = <TError = ProblemDetails,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof runSync>>, TError,void, TContext>, request?: SecondParameter<typeof apiFetch>}
+    TContext = unknown>(queryClient: QueryClient, options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof runSync>>, TError,void, TContext>, skipInvalidation?: boolean, request?: SecondParameter<typeof apiFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof runSync>>, TError,void, TContext> => {
 
 const mutationKey = getRunSyncMutationKey();
@@ -127,12 +129,17 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
           return  runSync(requestOptions)
         }
 
+  const onSuccess = (data: Awaited<ReturnType<typeof runSync>>, variables: void, onMutateResult: TContext, context: MutationFunctionContext) => {
+        if (!options?.skipInvalidation) {
+        queryClient.invalidateQueries({ queryKey: getListSetTypeWeightsQueryKey() });
+        }
+        mutationOptions?.onSuccess?.(data, variables, onMutateResult, context);
+      };
 
 
 
 
-
-  return  { mutationFn, ...mutationOptions }}
+  return  { ...mutationOptions, mutationFn, onSuccess }}
 
     export type RunSyncMutationResult = NonNullable<Awaited<ReturnType<typeof runSync>>>
 
@@ -149,14 +156,15 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
  * @summary Trigger a Scryfall sync run synchronously.
  */
 export const useRunSync = <TError = ProblemDetails,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof runSync>>, TError,void, TContext>, request?: SecondParameter<typeof apiFetch>}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof runSync>>, TError,void, TContext>, skipInvalidation?: boolean, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof runSync>>,
         TError,
         void,
         TContext
       > => {
-      return useMutation(getRunSyncMutationOptions(options), queryClient);
+      const backupQueryClient = useQueryClient();
+      return useMutation(getRunSyncMutationOptions(queryClient ?? backupQueryClient, options), queryClient);
     }
     export const getListSetTypeWeightsUrl = () => {
 
@@ -316,7 +324,7 @@ export const updateSetTypeWeight = async (setType: string,
 export const getUpdateSetTypeWeightMutationKey = () => ['updateSetTypeWeight'] as const;
 
 export const getUpdateSetTypeWeightMutationOptions = <TError = ProblemDetails,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateSetTypeWeight>>, TError,UpdateSetTypeWeightMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+    TContext = unknown>(queryClient: QueryClient, options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateSetTypeWeight>>, TError,UpdateSetTypeWeightMutationVariables, TContext>, skipInvalidation?: boolean, request?: SecondParameter<typeof apiFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof updateSetTypeWeight>>, TError,UpdateSetTypeWeightMutationVariables, TContext> => {
 
 const mutationKey = getUpdateSetTypeWeightMutationKey();
@@ -335,12 +343,17 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
           return  updateSetTypeWeight(setType,data,requestOptions)
         }
 
+  const onSuccess = (data: Awaited<ReturnType<typeof updateSetTypeWeight>>, variables: UpdateSetTypeWeightMutationVariables, onMutateResult: TContext, context: MutationFunctionContext) => {
+        if (!options?.skipInvalidation) {
+        queryClient.invalidateQueries({ queryKey: getListSetTypeWeightsQueryKey() });
+        }
+        mutationOptions?.onSuccess?.(data, variables, onMutateResult, context);
+      };
 
 
 
 
-
-  return  { mutationFn, ...mutationOptions }}
+  return  { ...mutationOptions, mutationFn, onSuccess }}
 
     export type UpdateSetTypeWeightMutationResult = NonNullable<Awaited<ReturnType<typeof updateSetTypeWeight>>>
     export type UpdateSetTypeWeightMutationBody = UpdateSetTypeWeightRequest
@@ -356,12 +369,13 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
  * @summary Upsert the weight for one set type.
  */
 export const useUpdateSetTypeWeight = <TError = ProblemDetails,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateSetTypeWeight>>, TError,UpdateSetTypeWeightMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateSetTypeWeight>>, TError,UpdateSetTypeWeightMutationVariables, TContext>, skipInvalidation?: boolean, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof updateSetTypeWeight>>,
         TError,
         UpdateSetTypeWeightMutationVariables,
         TContext
       > => {
-      return useMutation(getUpdateSetTypeWeightMutationOptions(options), queryClient);
+      const backupQueryClient = useQueryClient();
+      return useMutation(getUpdateSetTypeWeightMutationOptions(queryClient ?? backupQueryClient, options), queryClient);
     }
