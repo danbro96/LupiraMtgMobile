@@ -1,6 +1,7 @@
 import * as Sentry from '@sentry/react-native';
 import { createAuthStore } from '@danbro96/lupira-expo-oidc/authStore';
-import type { TokenSet } from '@danbro96/lupira-expo-oidc/oidc';
+import { detach } from '@danbro96/lupira-expo-diagnostics/log';
+import { setSentryUser } from '@danbro96/lupira-expo-diagnostics/sentryUser';
 import { DEFAULT_MTG_API_URL } from '../config';
 import { oidc } from '../data/auth/oidc';
 import { logAuth } from '../data/auth/authDebug';
@@ -9,9 +10,8 @@ import { useSelection } from './selection-store';
 import { useCapture } from './capture-store';
 
 interface MtgAuth {
-  /** From the sign-in's `groups` claim; in memory only (re-read each login). */
+  /** From the session's `groups` claim. */
   isAdmin: boolean;
-  signIn(tokens: TokenSet): Promise<void>;
   setApiUrl(apiUrl: string): Promise<void>;
 }
 
@@ -26,20 +26,16 @@ export const useAuth = createAuthStore<MtgAuth>({
   },
   beforeSignOut: reason => {
     if (reason === 'expired') logAuth('logout', 'session expired/revoked');
-    useAuth.setState({ isAdmin: false });
     useCapture.getState().reset();
   },
   onDefinitiveFailure: e => Sentry.captureMessage(`auth: definitive refresh failure — ${e.message}`, 'warning'),
-  extend: (set, get) => ({
+  deriveFromTokens: tokens => ({ isAdmin: tokens ? isAdminFromTokens(tokens) : false }),
+  extend: (_set, get) => ({
     isAdmin: false,
-    async signIn(tokens) {
-      await get().setSession(tokens);
-      set({ isAdmin: isAdminFromTokens(tokens) });
-    },
     setApiUrl: apiUrl => get().setBackend({ api: apiUrl }, 'oidc'),
   }),
 });
 
 useAuth.subscribe((s, prev) => {
-  if (s.user?.sub !== prev.user?.sub) Sentry.setUser(s.user ? { id: s.user.sub } : null);
+  if (s.user?.sub !== prev.user?.sub) detach(setSentryUser(s.user?.sub ?? null), 'sentry:user');
 });

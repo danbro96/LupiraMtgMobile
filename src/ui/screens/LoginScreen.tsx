@@ -22,7 +22,7 @@ import { messageOf } from '../../domain/errorMessage';
 WebBrowser.maybeCompleteAuthSession();
 
 async function storeSession(tokens: TokenSet) {
-  await useAuth.getState().signIn(tokens);
+  await useAuth.getState().setSession(tokens);
   logAuth('setSession', 'authed=true');
 }
 

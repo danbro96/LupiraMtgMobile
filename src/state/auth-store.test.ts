@@ -18,8 +18,11 @@ vi.mock('@sentry/react-native', () => ({ setUser: vi.fn(), captureMessage: vi.fn
 vi.mock('../data/auth/oidc', () => ({ oidc: { refreshTokens: vi.fn() } }));
 vi.mock('../data/auth/authDebug', () => ({ logAuth: vi.fn() }));
 vi.mock('./capture-store', () => ({ useCapture: { getState: () => ({ reset: resetCaptures }) } }));
+vi.mock('@danbro96/lupira-expo-diagnostics/log', () => ({ detach: (work: Promise<unknown>) => void work.catch(() => undefined) }));
+vi.mock('@danbro96/lupira-expo-diagnostics/sentryUser', () => ({ setSentryUser: vi.fn(async () => undefined) }));
 
 import * as Sentry from '@sentry/react-native';
+import { setSentryUser } from '@danbro96/lupira-expo-diagnostics/sentryUser';
 import { useAuth } from './auth-store';
 import { useSelection } from './selection-store';
 
@@ -42,45 +45,55 @@ beforeEach(async () => {
 
 describe('sign-in', () => {
   it('stores the session under the lupira.mtg keys and reads admin from the groups claim', async () => {
-    await useAuth.getState().signIn(tokensFor('a@x', ['mtg-admins']));
+    await useAuth.getState().setSession(tokensFor('a@x', ['mtg-admins']));
 
     expect(useAuth.getState()).toMatchObject({ isAdmin: true, user: { sub: 'a@x', name: 'Ann' }, refreshToken: 'ref-1' });
     expect(secure.get('lupira.mtg.refreshToken')).toBe('ref-1');
     expect(secure.get('lupira.mtg.userSub')).toBe('a@x');
-    expect(Sentry.setUser).toHaveBeenLastCalledWith({ id: 'a@x' });
+    expect(setSentryUser).toHaveBeenLastCalledWith('a@x');
   });
 
   it('keeps admin across a token refresh and drops it on sign-out', async () => {
-    await useAuth.getState().signIn(tokensFor('a@x', ['platform-admins']));
+    await useAuth.getState().setSession(tokensFor('a@x', ['platform-admins']));
     await useAuth.getState().setSession({ accessToken: jwt({ email: 'a@x' }), refreshToken: 'ref-2', expiresIn: 3600 });
     expect(useAuth.getState().isAdmin).toBe(true);
 
     await useAuth.getState().clearSession();
     expect(useAuth.getState()).toMatchObject({ isAdmin: false, token: null, user: null });
-    expect(Sentry.setUser).toHaveBeenLastCalledWith(null);
+    expect(setSentryUser).toHaveBeenLastCalledWith(null);
     expect(resetCaptures).toHaveBeenCalled();
   });
 
+  it('reads admin from the stored tokens on a cold start', async () => {
+    await useAuth.getState().setSession(tokensFor('a@x', ['mtg-admins']));
+
+    vi.resetModules();
+    const cold = (await import('./auth-store')).useAuth;
+    await cold.getState().load();
+
+    expect(cold.getState()).toMatchObject({ loaded: true, isAdmin: true, user: { sub: 'a@x' } });
+  });
+
   it('forgets the previous account’s selection when another account signs in', async () => {
-    await useAuth.getState().signIn(tokensFor('a@x'));
+    await useAuth.getState().setSession(tokensFor('a@x'));
     await useAuth.getState().clearSession();
     useSelection.setState({ currentSelectionId: 's-1', lastCollectionId: 'c-1' });
 
-    await useAuth.getState().signIn(tokensFor('a@x'));
+    await useAuth.getState().setSession(tokensFor('a@x'));
     expect(useSelection.getState()).toMatchObject({ currentSelectionId: 's-1', lastCollectionId: 'c-1' });
 
     await useAuth.getState().clearSession();
-    await useAuth.getState().signIn(tokensFor('b@x'));
+    await useAuth.getState().setSession(tokensFor('b@x'));
     expect(useSelection.getState()).toMatchObject({ currentSelectionId: null, lastCollectionId: null });
   });
 
   it('signs in another account when the keystore refuses to delete the selection', async () => {
-    await useAuth.getState().signIn(tokensFor('a@x'));
+    await useAuth.getState().setSession(tokensFor('a@x'));
     await useAuth.getState().clearSession();
     useSelection.setState({ currentSelectionId: 's-1', lastCollectionId: 'c-1' });
     refusedDeletes.add('lupira.mtg.currentSelectionId');
 
-    await useAuth.getState().signIn(tokensFor('b@x'));
+    await useAuth.getState().setSession(tokensFor('b@x'));
 
     expect(useAuth.getState().user).toMatchObject({ sub: 'b@x' });
     expect(useSelection.getState()).toMatchObject({ currentSelectionId: null, lastCollectionId: null });
@@ -92,7 +105,7 @@ describe('sign-in', () => {
 
 describe('api url', () => {
   it('persists the override and signs out, since a token is minted for one backend', async () => {
-    await useAuth.getState().signIn(tokensFor('a@x'));
+    await useAuth.getState().setSession(tokensFor('a@x'));
 
     await useAuth.getState().setApiUrl('http://192.168.1.2:8080');
 
