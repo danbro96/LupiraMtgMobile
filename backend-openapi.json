@@ -740,7 +740,6 @@
             }
           }
         },
-        "deprecated": true,
         "security": [
           {
             "Bearer": []

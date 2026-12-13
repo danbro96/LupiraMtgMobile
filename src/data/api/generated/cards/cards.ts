@@ -117,7 +117,6 @@ export const getListCardsUrl = (params?: ListCardsParams,) => {
  * **Pagination**: `take` 1–100 (default 25), `skip` for paging.
  *
  * Use `GET /cards/{oracleId}/printings` to drill into printings for a specific card.
- * @deprecated
  * @summary List or search functionally distinct cards (one entry per Oracle ID).
  */
 export const listCards = async (params?: ListCardsParams, options?: Parameters<typeof apiFetch>[1]): Promise<CardListResponse> => {
@@ -188,7 +187,6 @@ export type ListCardsQueryError = ProblemDetails
  * **Pagination**: `take` 1–100 (default 25), `skip` for paging.
  *
  * Use `GET /cards/{oracleId}/printings` to drill into printings for a specific card.
- * @deprecated
  * @summary List or search functionally distinct cards (one entry per Oracle ID).
  */
 export function useListCards<TData = Awaited<ReturnType<typeof listCards>>, TError = ProblemDetails>(
@@ -225,7 +223,6 @@ export function useListCards<TData = Awaited<ReturnType<typeof listCards>>, TErr
  * **Pagination**: `take` 1–100 (default 25), `skip` for paging.
  *
  * Use `GET /cards/{oracleId}/printings` to drill into printings for a specific card.
- * @deprecated
  * @summary List or search functionally distinct cards (one entry per Oracle ID).
  */
 export function useListCards<TData = Awaited<ReturnType<typeof listCards>>, TError = ProblemDetails>(
@@ -262,7 +259,6 @@ export function useListCards<TData = Awaited<ReturnType<typeof listCards>>, TErr
  * **Pagination**: `take` 1–100 (default 25), `skip` for paging.
  *
  * Use `GET /cards/{oracleId}/printings` to drill into printings for a specific card.
- * @deprecated
  * @summary List or search functionally distinct cards (one entry per Oracle ID).
  */
 export function useListCards<TData = Awaited<ReturnType<typeof listCards>>, TError = ProblemDetails>(
@@ -293,7 +289,6 @@ export function useListCards<TData = Awaited<ReturnType<typeof listCards>>, TErr
  * **Pagination**: `take` 1–100 (default 25), `skip` for paging.
  *
  * Use `GET /cards/{oracleId}/printings` to drill into printings for a specific card.
- * @deprecated
  * @summary List or search functionally distinct cards (one entry per Oracle ID).
  */
 export function useListCards<TData = Awaited<ReturnType<typeof listCards>>, TError = ProblemDetails>(
