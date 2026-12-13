@@ -38,7 +38,7 @@ async function resolveCurrentSelection(): Promise<string> {
   const { currentSelectionId, setCurrent } = useSelection.getState();
   if (currentSelectionId) {
     try {
-      return (await queryClient.fetchQuery({ ...getGetSelectionQueryOptions(currentSelectionId), staleTime: 0 })).id;
+      return (await queryClient.query({ ...getGetSelectionQueryOptions(currentSelectionId), staleTime: 0 })).id;
     } catch (e: unknown) {
       if (!(e instanceof ApiError && e.status === 404)) throw e;
       await setCurrent(null);
